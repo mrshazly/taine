@@ -38,10 +38,18 @@ const {
       await setDoc(doc(db, 'teamDirectory/staff-1'), {
         uid: 'staff-1', name: 'Staff One', email: 'staff@example.com',
       });
+      await setDoc(doc(db, 'appData/sharedPatients'), { records: [], updatedAt: new Date() });
+      await setDoc(doc(db, 'users/legacy/appData/patients'), { records: [] });
     });
 
     const anonymousDb = testEnv.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(anonymousDb, 'patients/p1')));
+
+    const unverifiedDb = testEnv.authenticatedContext('unverified', {
+      email: 'unverified@example.com', email_verified: false,
+      permissions: { viewPatients: true },
+    }).firestore();
+    await assertFails(getDoc(doc(unverifiedDb, 'patients/p1')));
 
     const staffDb = testEnv.authenticatedContext('staff-1', {
       email: 'staff@example.com', email_verified: true,
@@ -50,6 +58,12 @@ const {
     await assertSucceeds(getDoc(doc(staffDb, 'patients/p1')));
     await assertSucceeds(getDocs(collection(staffDb, 'teamDirectory')));
     await assertSucceeds(getDoc(doc(staffDb, 'patients/p1/tasks/t1')));
+    await assertSucceeds(getDoc(doc(staffDb, 'appData/sharedPatients')));
+    const legacyOwnerDb = testEnv.authenticatedContext('legacy', {
+      email: 'legacy@example.com', email_verified: true,
+      permissions: { viewPatients: true },
+    }).firestore();
+    await assertSucceeds(getDoc(doc(legacyOwnerDb, 'users/legacy/appData/patients')));
     await assertSucceeds(updateDoc(doc(staffDb, 'patients/p1/tasks/t1'), {
       status: 'Contacting', contactNotes: 'Called the patient', dueAt: serverTimestamp(), updatedAt: serverTimestamp(),
     }));
@@ -74,6 +88,8 @@ const {
     await assertSucceeds(setDoc(doc(directoryAdminDb, 'doctors/d1'), { name: 'Dr Example' }));
 
     console.log('PASS: anonymous access denied');
+    console.log('PASS: unverified email access denied');
+    console.log('PASS: legacy patient paths remain compatible');
     console.log('PASS: claims-based staff patient access and team directory read');
     console.log('PASS: assignee may update workflow fields but cannot reassign/delete tasks');
     console.log('PASS: timeline is append-only and patient records archive instead of delete');

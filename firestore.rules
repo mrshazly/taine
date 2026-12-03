@@ -15,6 +15,7 @@ service cloud.firestore {
     // or a user to grant permissions by writing their own userAccess document.
     function profileActive() {
       return signedIn()
+        && request.auth.token.get('email_verified', false) == true
         && exists(/databases/$(database)/documents/userAccess/$(request.auth.uid))
         && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
         && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '')
@@ -22,7 +23,9 @@ service cloud.firestore {
     }
 
     function permission(permissionName) {
-      return signedIn() && (
+      return signedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && (
         (request.auth.token.get('mustChangePassword', false) != true
           && request.auth.token.get('permissions', {}) is map
           && request.auth.token.permissions.get(permissionName, false) == true)
@@ -141,6 +144,21 @@ service cloud.firestore {
       allow get, list: if isBootstrapAdmin() || profileActive()
         || permission('viewPatients') || permission('manageUsers');
       allow create, update: if canManageUsers() || canManageDirectory();
+      allow delete: if false;
+    }
+
+    // Preserve access to the previous schema during the English app rollout.
+    match /appData/sharedPatients {
+      allow read: if canViewPatients();
+      allow create, update: if canEditPatients()
+        && request.resource.data.keys().hasOnly(['records', 'updatedAt'])
+        && request.resource.data.records is list;
+      allow delete: if false;
+    }
+
+    match /users/{uid}/appData/patients {
+      allow read: if signedIn() && request.auth.uid == uid && canViewPatients();
+      allow create, update: if signedIn() && request.auth.uid == uid && canEditPatients();
       allow delete: if false;
     }
 
