@@ -38,6 +38,11 @@ const {
       await setDoc(doc(db, 'teamDirectory/staff-1'), {
         uid: 'staff-1', name: 'Staff One', email: 'staff@example.com',
       });
+      await setDoc(doc(db, 'appSettings/general'), {
+        timeZone: 'UTC', reminderLeadMinutes: 0, overdueRepeatMinutes: 60,
+        serviceTypes: ['Imaging'], attachmentTypes: ['Medical report'],
+        updatedAt: new Date(), updatedBy: 'admin',
+      });
       await setDoc(doc(db, 'appData/sharedPatients'), { records: [], updatedAt: new Date() });
       await setDoc(doc(db, 'users/legacy/appData/patients'), { records: [] });
     });
@@ -59,6 +64,17 @@ const {
     await assertSucceeds(getDocs(collection(staffDb, 'teamDirectory')));
     await assertSucceeds(getDoc(doc(staffDb, 'patients/p1/tasks/t1')));
     await assertSucceeds(getDoc(doc(staffDb, 'appData/sharedPatients')));
+    await assertSucceeds(getDoc(doc(staffDb, 'appSettings/general')));
+    await assertFails(updateDoc(doc(staffDb, 'appSettings/general'), {
+      timeZone: 'Europe/London', updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    }));
+    const settingsAdminDb = testEnv.authenticatedContext('settings-admin', {
+      email: 'settings-admin@example.com', email_verified: true,
+      permissions: { viewPatients: true, manageSettings: true },
+    }).firestore();
+    await assertSucceeds(updateDoc(doc(settingsAdminDb, 'appSettings/general'), {
+      timeZone: 'America/New_York', updatedAt: serverTimestamp(), updatedBy: 'settings-admin',
+    }));
     const legacyOwnerDb = testEnv.authenticatedContext('legacy', {
       email: 'legacy@example.com', email_verified: true,
       permissions: { viewPatients: true },
@@ -91,6 +107,7 @@ const {
     console.log('PASS: unverified email access denied');
     console.log('PASS: legacy patient paths remain compatible');
     console.log('PASS: claims-based staff patient access and team directory read');
+    console.log('PASS: application settings are readable by staff but writable only by settings managers');
     console.log('PASS: assignee may update workflow fields but cannot reassign/delete tasks');
     console.log('PASS: timeline is append-only and patient records archive instead of delete');
     console.log('PASS: directory manager may create a doctor record');

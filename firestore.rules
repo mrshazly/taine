@@ -56,6 +56,10 @@ service cloud.firestore {
       return isBootstrapAdmin() || permission('manageUsers');
     }
 
+    function canManageAppSettings() {
+      return isBootstrapAdmin() || permission('manageSettings') || canManageUsers();
+    }
+
     function ownsAppendMetadata() {
       return signedIn()
         && request.resource.data.get('createdBy', null) == request.auth.uid
@@ -144,6 +148,34 @@ service cloud.firestore {
       allow get, list: if isBootstrapAdmin() || profileActive()
         || permission('viewPatients') || permission('manageUsers');
       allow create, update: if canManageUsers() || canManageDirectory();
+      allow delete: if false;
+    }
+
+    match /appSettings/{settingId} {
+      allow get, list: if canViewPatients();
+      allow create, update: if settingId == 'general'
+        && canManageAppSettings()
+        && request.resource.data.keys().hasOnly([
+          'timeZone', 'reminderLeadMinutes', 'overdueRepeatMinutes',
+          'serviceTypes', 'attachmentTypes', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.keys().hasAll([
+          'timeZone', 'reminderLeadMinutes', 'overdueRepeatMinutes',
+          'serviceTypes', 'attachmentTypes', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.timeZone is string
+        && request.resource.data.timeZone.size() > 0
+        && request.resource.data.timeZone.size() <= 100
+        && request.resource.data.reminderLeadMinutes in [0, 15, 30, 60, 1440]
+        && request.resource.data.overdueRepeatMinutes in [15, 30, 60, 240, 720, 1440]
+        && request.resource.data.serviceTypes is list
+        && request.resource.data.serviceTypes.size() > 0
+        && request.resource.data.serviceTypes.size() <= 30
+        && request.resource.data.attachmentTypes is list
+        && request.resource.data.attachmentTypes.size() > 0
+        && request.resource.data.attachmentTypes.size() <= 30
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
     }
 
