@@ -1,0 +1,87 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} = require('@firebase/rules-unit-testing');
+const {
+  doc,
+  getDoc,
+  getDocs,
+  collection,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  serverTimestamp,
+} = require('firebase/firestore');
+
+(async () => {
+  const testEnv = await initializeTestEnvironment({
+    projectId: 'demo-wings-for-hope',
+    firestore: {
+      rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8'),
+    },
+  });
+  try {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'patients/p1'), { patientName: 'Jane Doe', archived: false });
+      await setDoc(doc(db, 'patients/p1/tasks/t1'), {
+        title: 'MRI appointment',
+        assignedToUid: 'staff-1',
+        status: 'Required',
+        contactNotes: '',
+        dueAt: null,
+      });
+      await setDoc(doc(db, 'teamDirectory/staff-1'), {
+        uid: 'staff-1', name: 'Staff One', email: 'staff@example.com',
+      });
+    });
+
+    const anonymousDb = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(anonymousDb, 'patients/p1')));
+
+    const staffDb = testEnv.authenticatedContext('staff-1', {
+      email: 'staff@example.com', email_verified: true,
+      permissions: { viewPatients: true },
+    }).firestore();
+    await assertSucceeds(getDoc(doc(staffDb, 'patients/p1')));
+    await assertSucceeds(getDocs(collection(staffDb, 'teamDirectory')));
+    await assertSucceeds(getDoc(doc(staffDb, 'patients/p1/tasks/t1')));
+    await assertSucceeds(updateDoc(doc(staffDb, 'patients/p1/tasks/t1'), {
+      status: 'Contacting', contactNotes: 'Called the patient', dueAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(staffDb, 'patients/p1/tasks/t1'), { assignedToUid: 'another-user' }));
+    await assertFails(deleteDoc(doc(staffDb, 'patients/p1/tasks/t1')));
+
+    const editorDb = testEnv.authenticatedContext('editor-1', {
+      email: 'editor@example.com', email_verified: true,
+      permissions: { viewPatients: true, editPatients: true },
+    }).firestore();
+    await assertSucceeds(setDoc(doc(editorDb, 'patients/p1/timeline/e1'), {
+      title: 'Follow-up', createdBy: 'editor-1', createdAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(editorDb, 'patients/p1/timeline/e1'), { title: 'Changed history' }));
+    await assertSucceeds(updateDoc(doc(editorDb, 'patients/p1'), { archived: true }));
+    await assertFails(deleteDoc(doc(editorDb, 'patients/p1')));
+
+    const directoryAdminDb = testEnv.authenticatedContext('directory-admin', {
+      email: 'directory@example.com', email_verified: true,
+      permissions: { viewPatients: true, manageDirectory: true },
+    }).firestore();
+    await assertSucceeds(setDoc(doc(directoryAdminDb, 'doctors/d1'), { name: 'Dr Example' }));
+
+    console.log('PASS: anonymous access denied');
+    console.log('PASS: claims-based staff patient access and team directory read');
+    console.log('PASS: assignee may update workflow fields but cannot reassign/delete tasks');
+    console.log('PASS: timeline is append-only and patient records archive instead of delete');
+    console.log('PASS: directory manager may create a doctor record');
+  } finally {
+    await testEnv.cleanup();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
