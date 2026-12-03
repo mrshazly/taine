@@ -1,0 +1,152 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrapAdmin() {
+      return signedIn()
+        && request.auth.token.get('email', '') == 'captintito22@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    // Client-visible access profiles are manager-maintained; never allow self-registration
+    // or a user to grant permissions by writing their own userAccess document.
+    function profileActive() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/userAccess/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
+        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '')
+          == request.auth.token.get('email', '');
+    }
+
+    function permission(permissionName) {
+      return signedIn() && (
+        (request.auth.token.get('mustChangePassword', false) != true
+          && request.auth.token.get('permissions', {}) is map
+          && request.auth.token.permissions.get(permissionName, false) == true)
+        || (profileActive()
+          && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
+          && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
+      );
+    }
+
+    function canViewPatients() {
+      return isBootstrapAdmin() || permission('viewPatients');
+    }
+
+    // Compatibility: legacy manageSettings also grants manageDirectory and editPatients.
+    function canEditPatients() {
+      return isBootstrapAdmin() || permission('editPatients') || permission('manageSettings');
+    }
+
+    function canManageTasks() {
+      return isBootstrapAdmin() || permission('manageTasks');
+    }
+
+    function canManageDirectory() {
+      return isBootstrapAdmin() || permission('manageDirectory') || permission('manageSettings');
+    }
+
+    function canManageUsers() {
+      return isBootstrapAdmin() || permission('manageUsers');
+    }
+
+    function ownsAppendMetadata() {
+      return signedIn()
+        && request.resource.data.get('createdBy', null) == request.auth.uid
+        && request.resource.data.get('createdAt', null) == request.time;
+    }
+
+    match /userAccess/{uid} {
+      // Profiles are protected manager-only data; userAccess cannot be self-edited.
+      allow read: if signedIn() && (request.auth.uid == uid || canManageUsers());
+      allow create, update: if canManageUsers();
+      allow delete: if false;
+    }
+
+    match /patients/{patientId} {
+      allow get, list: if canViewPatients();
+      allow create, update: if canEditPatients();
+      // Archive patients by setting archived; never physically delete them.
+      allow delete: if false;
+
+      match /attachments/{attachmentId} {
+        allow get, list: if canViewPatients();
+        // Store small base64 payloads only. Rules cannot reliably enforce decoded raw size;
+        // the client must enforce its raw-file limit (500 KB) before base64 encoding.
+        // This UTF-8 field cap (700 KiB) is a safety bound, not an exact raw-size guarantee.
+        allow create, update: if canEditPatients()
+          && request.resource.data.get('dataBase64', '') is string
+          && request.resource.data.dataBase64.size() <= 716800;
+        allow delete: if false;
+      }
+
+      match /tasks/{taskId} {
+        // A task is visible to patient viewers with task-management rights, or its assignee.
+        allow get, list: if canViewPatients()
+          && (canEditPatients() || canManageTasks()
+            || (signedIn() && resource.data.get('assignedToUid', null) == request.auth.uid));
+        allow create: if canEditPatients() || canManageTasks();
+        // Assigned staff can update workflow fields only on their own tasks.
+        allow update: if canEditPatients() || canManageTasks()
+          || (canViewPatients()
+            && signedIn()
+            && resource.data.get('assignedToUid', null) == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt']));
+        allow delete: if false;
+      }
+
+      match /interactions/{interactionId} {
+        allow get, list: if canViewPatients();
+        allow create: if canEditPatients() && ownsAppendMetadata();
+        allow update, delete: if false;
+      }
+
+      match /timeline/{entryId} {
+        allow get, list: if canViewPatients();
+        allow create: if canEditPatients() && ownsAppendMetadata();
+        allow update, delete: if false;
+      }
+
+      match /services/{serviceId} {
+        allow get, list: if canViewPatients();
+        allow create, update: if canEditPatients();
+        allow delete: if false;
+      }
+
+      match /costs/{costId} {
+        allow get, list: if canViewPatients();
+        allow create, update: if canEditPatients();
+        allow delete: if false;
+      }
+    }
+
+    match /doctors/{doctorId} {
+      allow get, list: if canViewPatients();
+      allow create, update: if canManageDirectory();
+      allow delete: if false;
+    }
+
+    match /centers/{centerId} {
+      allow get, list: if canViewPatients();
+      allow create, update: if canManageDirectory();
+      allow delete: if false;
+    }
+
+    match /teamDirectory/{memberId} {
+      // Active profile or claims-based staff may read the assignment directory.
+      allow get, list: if isBootstrapAdmin() || profileActive()
+        || permission('viewPatients') || permission('manageUsers');
+      allow create, update: if canManageUsers() || canManageDirectory();
+      allow delete: if false;
+    }
+
+    // Default deny for every collection/document not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
