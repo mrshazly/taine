@@ -161,7 +161,7 @@ function parsePatientCode(value){const text=String(value??'').trim();if(!/^\d{5,
 function patientRecordSortTime(record){const value=record.data?.createdAt;if(value?.toMillis)return value.toMillis();if(value instanceof Date)return value.getTime();const parsed=Date.parse(value||'');return Number.isFinite(parsed)?parsed:0}
 function nextPatientCodeForRecords(records){const maxCode=records.reduce((max,record)=>Math.max(max,parsePatientCode(record.data?.patientCode)||26000),26000);return Math.max(maxCode,26000+records.length)+1}
 async function ensurePatientCodes(patientDocs){
- const rawRecords=patientDocs.map(doc=>({id:doc.id,data:doc.data()}));if(!canEditPatients())return rawRecords;
+ const rawRecords=patientDocs.map(doc=>({id:doc.id,data:doc.data()}));if(!canEditPatientRecords())return rawRecords;
  const records=rawRecords.map(record=>({id:record.id,data:{...record.data}}));const sortedRecords=[...records].sort((a,b)=>patientRecordSortTime(a)-patientRecordSortTime(b)||a.id.localeCompare(b.id));
  const used=new Set(),pending=[];
  for(const record of sortedRecords){const code=parsePatientCode(record.data.patientCode);if(code&&!used.has(code)){used.add(code);record.data.patientCode=String(code)}else pending.push(record)}
