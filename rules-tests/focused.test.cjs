@@ -4,7 +4,7 @@ const {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } = require('@firebase/rules-unit-testing');
 const {
-  doc, collection, setDoc, getDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp,
+  doc, collection, setDoc, getDoc, getDocs, updateDoc, deleteDoc, writeBatch, serverTimestamp,
 } = require('firebase/firestore');
 
 (async () => {
@@ -72,6 +72,65 @@ const {
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient'), {
       patientName: 'test', phone: '0000000000', injuryType: 'Synthetic test only', createdAt: serverTimestamp(), createdBy: 'manager',
     }));
+    const activeMember = env.authenticatedContext('staff-1', { email: 'staff@example.com', email_verified: true }).firestore();
+    await assertSucceeds(setDoc(doc(activeMember, 'passwordResetRequests/staff-1'), {
+      uid: 'staff-1', email: 'staff@example.com', name: 'Staff One', status: 'pending', requestedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(getDocs(collection(primary, 'passwordResetRequests')));
+    await assertFails(getDoc(doc(manager, 'passwordResetRequests/staff-1')));
+    await assertFails(setDoc(doc(activeMember, 'passwordResetRequests/staff-2'), {
+      uid: 'staff-2', email: 'staff2@example.com', name: 'Other Member', status: 'pending', requestedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(primary, 'passwordResetRequests/staff-1'), {
+      status: 'sent', handledAt: serverTimestamp(), handledBy: 'super-admin',
+    }));
+    await assertSucceeds(updateDoc(doc(activeMember, 'passwordResetRequests/staff-1'), {
+      status: 'pending', requestedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'teamDirectory/member-to-delete'), {
+      uid: 'member-to-delete', email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'userAccess/member-to-delete'), {
+      email: 'former.member@example.com', role: 'manager', active: true, permissions: { viewPatients: true },
+      name: 'Former Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'appInvites/former.member@example.com'), {
+      email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
+      permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    const formerMember = env.authenticatedContext('member-to-delete', {
+      email: 'former.member@example.com', email_verified: true, role: 'manager', permissions: { viewPatients: true },
+    }).firestore();
+    await assertSucceeds(getDoc(doc(formerMember, 'patients/test-patient')));
+    const removeBatch = writeBatch(primary);
+    removeBatch.set(doc(primary, 'appAccessRevocations/member-to-delete'), {
+      uid: 'member-to-delete', email: 'former.member@example.com', removedAt: serverTimestamp(), removedBy: 'super-admin',
+    });
+    removeBatch.delete(doc(primary, 'userAccess/member-to-delete'));
+    removeBatch.delete(doc(primary, 'teamDirectory/member-to-delete'));
+    removeBatch.delete(doc(primary, 'appInvites/former.member@example.com'));
+    await assertSucceeds(removeBatch.commit());
+    await assertFails(getDoc(doc(formerMember, 'patients/test-patient')));
+    await assertFails(setDoc(doc(formerMember, 'userAccess/member-to-delete'), {
+      email: 'former.member@example.com', role: 'manager', active: true, permissions: { viewPatients: true },
+      name: 'Former Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'member-to-delete',
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'appInvites/former.member@example.com'), {
+      email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
+      permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    const restoreBatch = writeBatch(formerMember);
+    restoreBatch.delete(doc(formerMember, 'appAccessRevocations/member-to-delete'));
+    restoreBatch.set(doc(formerMember, 'userAccess/member-to-delete'), {
+      email: 'former.member@example.com', role: 'manager', active: true, permissions: { viewPatients: true },
+      name: 'Former Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'member-to-delete',
+    });
+    restoreBatch.set(doc(formerMember, 'teamDirectory/member-to-delete'), {
+      uid: 'member-to-delete', email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'member-to-delete',
+    });
+    await assertSucceeds(restoreBatch.commit());
+    await assertSucceeds(getDoc(doc(formerMember, 'patients/test-patient')));
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient/attachments/injury-photo-1'), {
       name: 'Test injury photo 1', type: 'Injuries photos', mimeType: 'image/png', size: 1,
       dataBase64: 'YQ==', groupId: 'injury-photo-group', groupName: 'Synthetic injury photos',
@@ -125,6 +184,8 @@ const {
     await assertSucceeds(deleteDoc(doc(primary, `patients/test-patient/timeline/${timeline.id}`)));
 
     console.log('PASS: Super Admin creates email-only app invite; verified matching-email user claims it; mismatched email and arbitrary role are denied');
+    console.log('PASS: deleted member leaves app roster, stale claims lose access, and active email reinvitation restores access without deleting Auth');
+    console.log('PASS: active members may request password resets; only the Super Admin can list or resolve requests');
     console.log('PASS: inactive userAccess profile blocks stale admin claims');
     console.log('PASS: assigned staff completes task with matching service and timeline batch');
     console.log('PASS: staff records task costs and receipts; direct completion without records is denied');

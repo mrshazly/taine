@@ -16,9 +16,14 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/userAccess/$(request.auth.uid));
     }
 
+    function appAccessRevoked(uid) {
+      return exists(/databases/$(database)/documents/appAccessRevocations/$(uid));
+    }
+
     function profileActive() {
       return signedIn()
         && request.auth.token.get('email_verified', false) == true
+        && !appAccessRevoked(request.auth.uid)
         && hasAccessProfile()
         && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
         && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower()
@@ -29,21 +34,21 @@ service cloud.firestore {
       return isBootstrapAdmin()
         || (signedIn() && (
           (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'admin')
-          || (!hasAccessProfile() && request.auth.token.get('role', '') == 'admin')
+          || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && request.auth.token.get('role', '') == 'admin')
         ));
     }
 
     function isManager() {
       return signedIn() && (
         (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'manager')
-        || (!hasAccessProfile() && request.auth.token.get('role', '') == 'manager')
+        || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && request.auth.token.get('role', '') == 'manager')
       );
     }
 
     function isVolunteer() {
       return signedIn() && (
         (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'volunteer')
-        || (!hasAccessProfile() && request.auth.token.get('role', '') == 'volunteer')
+        || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && request.auth.token.get('role', '') == 'volunteer')
       );
     }
 
@@ -60,7 +65,7 @@ service cloud.firestore {
           || (hasAccessProfile() && profileActive()
             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
-          || (!hasAccessProfile()
+          || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid)
             && request.auth.token.get('mustChangePassword', false) != true
             && request.auth.token.get('permissions', {}) is map
             && request.auth.token.permissions.get(permissionName, false) == true)
@@ -93,7 +98,7 @@ service cloud.firestore {
              && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower() == request.auth.token.get('email', '').lower()
              && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') in ['admin', 'manager']
                || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get(permissionName, false) == true))
-          || (!hasAccessProfile() && (request.auth.token.get('role', '') in ['admin', 'manager']
+          || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && (request.auth.token.get('role', '') in ['admin', 'manager']
                || request.auth.token.get('permissions', {}).get(permissionName, false) == true)));
     }
 
@@ -161,6 +166,7 @@ service cloud.firestore {
       let invitePath = /databases/$(database)/documents/appInvites/$(request.auth.token.email.lower());
       return hasActiveEmailInvite()
         && request.auth.uid == uid
+        && !existsAfter(/databases/$(database)/documents/appAccessRevocations/$(uid))
         && get(invitePath).data.get('role', '') in ['staff', 'manager', 'volunteer']
         && request.resource.data.get('email', '') is string
         && request.resource.data.get('email', '').lower() == request.auth.token.email.lower()
@@ -168,6 +174,36 @@ service cloud.firestore {
         && request.resource.data.get('active', false) == true
         && request.resource.data.get('name', '') == get(invitePath).data.get('name', '')
         && request.resource.data.get('phone', '') == get(invitePath).data.get('phone', '');
+    }
+
+    function canClearAppAccessRevocation(uid) {
+      let invitePath = /databases/$(database)/documents/appInvites/$(request.auth.token.email.lower());
+      let accessPath = /databases/$(database)/documents/userAccess/$(uid);
+      return signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.get('email_verified', false) == true
+        && hasActiveEmailInvite()
+        && existsAfter(accessPath)
+        && getAfter(accessPath).data.get('email', '').lower() == request.auth.token.email.lower()
+        && getAfter(accessPath).data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && get(invitePath).data.get('role', '') == getAfter(accessPath).data.get('role', '');
+    }
+
+    match /appAccessRevocations/{uid} {
+      allow get: if isBootstrapAdmin() || (signedIn() && request.auth.uid == uid);
+      allow list: if isBootstrapAdmin();
+      allow create: if isBootstrapAdmin()
+        && uid != request.auth.uid
+        && request.resource.data.get('uid', '') == uid
+        && request.resource.data.get('email', '') is string
+        && request.resource.data.get('email', '').lower() != 'captintito22@gmail.com'
+        && request.resource.data.get('removedAt', null) == request.time
+        && request.resource.data.get('removedBy', '') == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'removedAt', 'removedBy'])
+        && (exists(/databases/$(database)/documents/userAccess/$(uid))
+          || exists(/databases/$(database)/documents/teamDirectory/$(uid)));
+      allow update: if false;
+      allow delete: if canClearAppAccessRevocation(uid);
     }
 
     match /appInvites/{emailKey} {
@@ -196,7 +232,9 @@ service cloud.firestore {
         && request.resource.data.get('updatedAt', null) == request.time
         && request.resource.data.get('updatedBy', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'role', 'active', 'permissions', 'updatedAt', 'updatedBy']);
-      allow delete: if false;
+      allow delete: if isBootstrapAdmin()
+        && emailKey.lower() != 'captintito22@gmail.com'
+        && resource.data.get('email', '').lower() != 'captintito22@gmail.com';
     }
 
     match /userAccess/{uid} {
@@ -239,7 +277,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'role', 'active', 'name', 'phone', 'updatedAt', 'updatedBy'
         ]);
-      allow delete: if false;
+      allow delete: if isBootstrapAdmin()
+        && uid != request.auth.uid
+        && resource.data.get('email', '').lower() != 'captintito22@gmail.com';
     }
 
     match /patients/{patientId} {
@@ -348,6 +388,36 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'phone', 'role', 'active', 'updatedAt', 'updatedBy'
         ]);
+      allow delete: if isBootstrapAdmin()
+        && memberId != request.auth.uid
+        && resource.data.get('email', '').lower() != 'captintito22@gmail.com';
+    }
+
+    match /passwordResetRequests/{uid} {
+      allow get: if isBootstrapAdmin() || (signedIn() && request.auth.uid == uid && profileActive());
+      allow list: if isBootstrapAdmin();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && profileActive()
+        && request.resource.data.get('uid', '') == uid
+        && request.resource.data.get('email', '').lower() == request.auth.token.get('email', '').lower()
+        && request.resource.data.get('status', '') == 'pending'
+        && request.resource.data.get('requestedAt', null) == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'status', 'requestedAt']);
+      allow update: if (isBootstrapAdmin()
+          && uid != request.auth.uid
+          && request.resource.data.get('status', '') == 'sent'
+          && request.resource.data.get('handledAt', null) == request.time
+          && request.resource.data.get('handledBy', '') == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt', 'handledBy']))
+        || (signedIn()
+          && request.auth.uid == uid
+          && profileActive()
+          && resource.data.get('status', '') == 'sent'
+          && request.resource.data.get('status', '') == 'pending'
+          && request.resource.data.get('email', '').lower() == request.auth.token.get('email', '').lower()
+          && request.resource.data.get('requestedAt', null) == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'requestedAt']));
       allow delete: if false;
     }
 
