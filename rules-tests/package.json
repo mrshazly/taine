@@ -3,7 +3,8 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "test": "node rules.test.cjs"
+    "test": "node rules.test.cjs",
+    "test:focused": "node focused.test.cjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
