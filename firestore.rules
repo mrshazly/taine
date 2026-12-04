@@ -11,27 +11,40 @@ service cloud.firestore {
         && request.auth.token.get('email_verified', false) == true;
     }
 
+    function hasAccessProfile() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/userAccess/$(request.auth.uid));
+    }
+
     function profileActive() {
       return signedIn()
         && request.auth.token.get('email_verified', false) == true
-        && exists(/databases/$(database)/documents/userAccess/$(request.auth.uid))
+        && hasAccessProfile()
         && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '')
-          == request.auth.token.get('email', '');
+        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower()
+          == request.auth.token.get('email', '').lower();
     }
 
     function isAdmin() {
-      return isBootstrapAdmin() || (signedIn() && request.auth.token.get('role', '') == 'admin');
+      return isBootstrapAdmin()
+        || (signedIn() && (
+          (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'admin')
+          || (!hasAccessProfile() && request.auth.token.get('role', '') == 'admin')
+        ));
     }
 
     function isManager() {
-      return signedIn() && (request.auth.token.get('role', '') == 'manager'
-        || (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'manager'));
+      return signedIn() && (
+        (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'manager')
+        || (!hasAccessProfile() && request.auth.token.get('role', '') == 'manager')
+      );
     }
 
     function isVolunteer() {
-      return signedIn() && (request.auth.token.get('role', '') == 'volunteer'
-        || (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'volunteer'));
+      return signedIn() && (
+        (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'volunteer')
+        || (!hasAccessProfile() && request.auth.token.get('role', '') == 'volunteer')
+      );
     }
 
     function permission(permissionName) {
@@ -44,13 +57,13 @@ service cloud.firestore {
             'manageDirectory', 'viewReports', 'manageSettings'
           ])
           || (isVolunteer() && permissionName in ['viewPatients', 'addPatients'])
-          || (!isManager() && !isVolunteer()
+          || (hasAccessProfile() && profileActive()
+            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
+            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
+          || (!hasAccessProfile()
             && request.auth.token.get('mustChangePassword', false) != true
             && request.auth.token.get('permissions', {}) is map
             && request.auth.token.permissions.get(permissionName, false) == true)
-          || (!isManager() && !isVolunteer() && profileActive()
-            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
-            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
         );
     }
 
@@ -74,6 +87,20 @@ service cloud.firestore {
       return isAdmin() || isManager() || permission('manageTasks');
     }
 
+    function appRoleOrPermission(permissionName) {
+      return signedIn() && request.auth.token.get('email_verified', false) == true
+        && ((hasAccessProfile() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
+             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower() == request.auth.token.get('email', '').lower()
+             && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') in ['admin', 'manager']
+               || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get(permissionName, false) == true))
+          || (!hasAccessProfile() && (request.auth.token.get('role', '') in ['admin', 'manager']
+               || request.auth.token.get('permissions', {}).get(permissionName, false) == true)));
+    }
+
+    function canCreateCareRecords() {
+      return isBootstrapAdmin() || appRoleOrPermission('editPatients') || appRoleOrPermission('manageTasks');
+    }
+
     function canManageDirectory() {
       return isAdmin() || isManager() || permission('manageDirectory') || permission('manageSettings');
     }
@@ -92,10 +119,67 @@ service cloud.firestore {
         && request.resource.data.get('createdAt', null) == request.time;
     }
 
+    function isTaskAssignee(patientId, taskId) {
+      return profileActive()
+        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true
+        && taskId is string && taskId.size() > 0
+        && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
+        && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data.get('assignedToUid', '') == request.auth.uid;
+    }
+
+    function isTaskCompletionArtifact(patientId, taskId, artifactId, artifactType) {
+      let taskPath = /databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId);
+      return taskId is string && artifactId is string && artifactId.size() > 0
+        && existsAfter(taskPath)
+        && getAfter(taskPath).data.get('completionConfirmed', false) == true
+        && getAfter(taskPath).data.get(artifactType == 'service' ? 'completionServiceId' : 'completionTimelineId', '') == artifactId;
+    }
+
+    function hasCompletionArtifacts(patientId, taskId) {
+      let serviceId = request.resource.data.get('completionServiceId', '');
+      let timelineId = request.resource.data.get('completionTimelineId', '');
+      return request.resource.data.get('completionConfirmed', false) == true
+        && serviceId is string && serviceId.size() > 0
+        && timelineId is string && timelineId.size() > 0
+        && existsAfter(/databases/$(database)/documents/patients/$(patientId)/services/$(serviceId))
+        && getAfter(/databases/$(database)/documents/patients/$(patientId)/services/$(serviceId)).data.get('taskId', '') == taskId
+        && existsAfter(/databases/$(database)/documents/patients/$(patientId)/timeline/$(timelineId))
+        && getAfter(/databases/$(database)/documents/patients/$(patientId)/timeline/$(timelineId)).data.get('taskId', '') == taskId;
+    }
+
     match /userAccess/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || canManageUsers());
-      // Authorization profiles are written only by Admin SDK callables; never by client-side role editors.
-      allow create, update, delete: if false;
+      allow read: if signedIn() && (request.auth.uid == uid || isBootstrapAdmin());
+      allow create: if isBootstrapAdmin()
+        && uid != request.auth.uid
+        && exists(/databases/$(database)/documents/teamDirectory/$(uid))
+        && request.resource.data.get('email', '') is string
+        && request.resource.data.get('email', '') == get(/databases/$(database)/documents/teamDirectory/$(uid)).data.get('email', '')
+        && request.resource.data.get('email', '').lower() != 'captintito22@gmail.com'
+        && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('active', false) is bool
+        && request.resource.data.get('permissions', {}) is map
+        && request.resource.data.get('permissions', {}).keys().hasOnly([
+          'viewPatients', 'editPatients', 'manageUsers', 'viewReports', 'manageSettings'
+        ])
+        && request.resource.data.get('createdAt', null) == request.time
+        && request.resource.data.get('updatedAt', null) == request.time
+        && request.resource.data.get('updatedBy', '') == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'email', 'role', 'active', 'permissions', 'name', 'phone',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ]);
+      allow update: if isBootstrapAdmin()
+        && uid != request.auth.uid
+        && resource.data.get('email', '').lower() != 'captintito22@gmail.com'
+        && request.resource.data.get('email', '') == resource.data.get('email', '')
+        && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('active', false) is bool
+        && request.resource.data.get('updatedAt', null) == request.time
+        && request.resource.data.get('updatedBy', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'role', 'active', 'name', 'phone', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
     }
 
     match /patients/{patientId} {
@@ -106,24 +190,35 @@ service cloud.firestore {
 
       match /attachments/{attachmentId} {
         allow get, list: if canViewPatients();
-        allow create, update: if canEditPatients()
+        allow create: if (canCreateCareRecords()
+            || (isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
+              && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed'))
+          && request.resource.data.get('dataBase64', '') is string
+          && request.resource.data.dataBase64.size() <= 716800
+          && ownsAppendMetadata();
+        allow update: if isBootstrapAdmin()
           && request.resource.data.get('dataBase64', '') is string
           && request.resource.data.dataBase64.size() <= 716800;
-        allow delete: if canDeletePatients();
+        allow delete: if isBootstrapAdmin();
       }
 
       match /tasks/{taskId} {
         allow get, list: if canViewPatients()
           && (canEditPatients() || canManageTasks()
             || (signedIn() && resource.data.get('assignedToUid', null) == request.auth.uid));
-        allow create: if canEditPatients() || canManageTasks();
-        allow update: if canEditPatients() || canManageTasks()
-          || (canViewPatients()
-            && signedIn()
-            && resource.data.get('assignedToUid', null) == request.auth.uid
+        allow create: if (canEditPatients() || canManageTasks())
+          && request.resource.data.get('status', '') != 'Completed';
+        allow update: if (isTaskAssignee(patientId, taskId)
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt']));
-        allow delete: if canDeletePatients();
+              .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId'])
+            && (request.resource.data.get('status', '') != 'Completed'
+              || resource.data.get('status', '') == 'Completed'
+              || hasCompletionArtifacts(patientId, taskId)))
+          || ((canEditPatients() || canManageTasks())
+            && (request.resource.data.get('status', '') != 'Completed'
+              || resource.data.get('status', '') == 'Completed'
+              || hasCompletionArtifacts(patientId, taskId)));
+        allow delete: if isBootstrapAdmin();
       }
 
       match /interactions/{interactionId} {
@@ -135,21 +230,25 @@ service cloud.firestore {
 
       match /timeline/{entryId} {
         allow get, list: if canViewPatients();
-        allow create: if canEditPatients() && ownsAppendMetadata();
-        allow update: if false;
-        allow delete: if canDeletePatients();
+        allow create: if (isTaskCompletionArtifact(patientId, request.resource.data.get('taskId', ''), entryId, 'timeline')
+            || canCreateCareRecords()) && ownsAppendMetadata();
+        allow update: if isBootstrapAdmin();
+        allow delete: if isBootstrapAdmin();
       }
 
       match /services/{serviceId} {
         allow get, list: if canViewPatients();
-        allow create, update: if canEditPatients();
-        allow delete: if canDeletePatients();
+        allow create: if (isTaskCompletionArtifact(patientId, request.resource.data.get('taskId', ''), serviceId, 'service')
+            || canCreateCareRecords()) && ownsAppendMetadata();
+        allow update, delete: if isBootstrapAdmin();
       }
 
       match /costs/{costId} {
         allow get, list: if canViewPatients();
-        allow create, update: if canEditPatients();
-        allow delete: if canDeletePatients();
+        allow create: if (canCreateCareRecords()
+            || (isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
+              && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
+        allow update, delete: if isBootstrapAdmin();
       }
     }
 
@@ -168,7 +267,21 @@ service cloud.firestore {
     match /teamDirectory/{memberId} {
       allow get, list: if isAdmin() || isManager() || isVolunteer()
         || profileActive() || permission('viewPatients') || permission('manageUsers');
-      allow create, update: if canManageUsers();
+      allow create: if isBootstrapAdmin()
+        && memberId != request.auth.uid
+        && request.resource.data.get('uid', '') == memberId
+        && request.resource.data.get('email', '') is string
+        && request.resource.data.get('email', '').lower() != 'captintito22@gmail.com'
+        && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('active', false) is bool;
+      allow update: if isBootstrapAdmin()
+        && memberId != request.auth.uid
+        && request.resource.data.get('uid', '') == memberId
+        && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('active', false) is bool
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'phone', 'role', 'active', 'updatedAt', 'updatedBy'
+        ]);
       allow delete: if false;
     }
 

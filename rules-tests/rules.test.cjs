@@ -14,6 +14,7 @@ const {
   setDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   serverTimestamp,
 } = require('firebase/firestore');
 
@@ -57,6 +58,12 @@ const {
           email, role, active: true, permissions,
         });
       }
+      await setDoc(doc(db, 'teamDirectory/staff-2'), {
+        uid: 'staff-2', name: 'Staff Two', email: 'staff2@example.com', role: 'staff', active: true,
+      });
+      await setDoc(doc(db, 'userAccess/stale-admin'), {
+        email: 'stale@example.com', role: 'admin', active: false, permissions: { viewPatients: true },
+      });
     });
 
     const anonymousDb = testEnv.unauthenticatedContext().firestore();
@@ -124,6 +131,52 @@ const {
     }).firestore();
     await assertSucceeds(setDoc(doc(directoryAdminDb, 'doctors/d1'), { name: 'Dr Example' }));
 
+    const bootstrapDb = testEnv.authenticatedContext('primary-admin', {
+      email: 'captintito22@gmail.com', email_verified: true,
+    }).firestore();
+    await assertSucceeds(setDoc(doc(bootstrapDb, 'userAccess/staff-2'), {
+      email: 'staff2@example.com', role: 'manager', active: true,
+      permissions: { viewPatients: true }, name: 'Staff Two', phone: '',
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'primary-admin',
+    }));
+    await assertSucceeds(updateDoc(doc(bootstrapDb, 'userAccess/staff-2'), {
+      role: 'volunteer', active: false, updatedAt: serverTimestamp(), updatedBy: 'primary-admin',
+    }));
+    const staleAdminDb = testEnv.authenticatedContext('stale-admin', {
+      email: 'stale@example.com', email_verified: true, role: 'admin',
+      permissions: { viewPatients: true },
+    }).firestore();
+    await assertFails(getDoc(doc(staleAdminDb, 'patients/p1')));
+    await assertFails(updateDoc(doc(userManagerDb, 'userAccess/staff-1'), { role: 'manager', active: true }));
+
+    const completionBatch = writeBatch(staffDb);
+    const taskRef = doc(staffDb, 'patients/p1/tasks/t1');
+    const serviceRef = doc(collection(staffDb, 'patients/p1/services'));
+    const timelineRef = doc(collection(staffDb, 'patients/p1/timeline'));
+    completionBatch.update(taskRef, {
+      status: 'Completed', completionConfirmed: true, patientAttendance: 'confirmed',
+      completedAt: '2026-12-04', completionOutcome: 'MRI completed', costStatus: 'pending',
+      completionServiceId: serviceRef.id, completionTimelineId: timelineRef.id,
+      updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    });
+    completionBatch.set(serviceRef, {
+      name: 'Imaging', date: '2026-12-04', taskId: 't1', createdBy: 'staff-1', createdAt: serverTimestamp(),
+    });
+    completionBatch.set(timelineRef, {
+      title: 'Task completed: MRI appointment', eventDate: '2026-12-04', taskId: 't1',
+      createdBy: 'staff-1', createdAt: serverTimestamp(),
+    });
+    await assertSucceeds(completionBatch.commit());
+    await assertFails(updateDoc(doc(staffDb, 'patients/p1/services/' + serviceRef.id), { name: 'Changed' }));
+    await assertSucceeds(updateDoc(doc(bootstrapDb, 'patients/p1/services/' + serviceRef.id), {
+      name: 'Updated service', updatedAt: serverTimestamp(), updatedBy: 'primary-admin',
+    }));
+    await assertSucceeds(deleteDoc(doc(bootstrapDb, 'patients/p1/timeline/' + timelineRef.id)));
+
+    console.log('PASS: Spark Super Admin can manage existing app profiles; managers cannot');
+    console.log('PASS: inactive app profile overrides stale admin claims');
+    console.log('PASS: assigned staff can atomically complete a task and create service/timeline records');
+    console.log('PASS: record edits/deletes are restricted to the Super Admin');
     console.log('PASS: anonymous access denied');
     console.log('PASS: unverified email access denied');
     console.log('PASS: legacy patient paths remain compatible');
