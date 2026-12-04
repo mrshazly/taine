@@ -65,9 +65,11 @@ service cloud.firestore {
           ])
           || (isVolunteer() && permissionName in ['viewPatients', 'addPatients'])
           || (hasAccessProfile() && profileActive()
+            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') != 'volunteer'
             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
           || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid)
+            && request.auth.token.get('role', '') != 'volunteer'
             && request.auth.token.get('mustChangePassword', false) != true
             && request.auth.token.get('permissions', {}) is map
             && request.auth.token.permissions.get(permissionName, false) == true)
@@ -79,7 +81,7 @@ service cloud.firestore {
     }
 
     function canAddPatients() {
-      return isAdmin() || isManager() || isVolunteer() || permission('addPatients');
+      return isAdmin() || isManager() || (!isVolunteer() && permission('addPatients'));
     }
 
     function canEditPatients() {
@@ -94,19 +96,22 @@ service cloud.firestore {
       return isAdmin() || isManager() || permission('manageTasks');
     }
 
-    function appRoleOrPermission(permissionName) {
-      return signedIn() && request.auth.token.get('email_verified', false) == true
-        && request.auth.token.get('mustChangePassword', false) != true
-        && ((hasAccessProfile() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
-             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower() == request.auth.token.get('email', '').lower()
-             && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') in ['admin', 'manager']
-               || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get(permissionName, false) == true))
-          || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && (request.auth.token.get('role', '') in ['admin', 'manager']
-               || request.auth.token.get('permissions', {}).get(permissionName, false) == true)));
-    }
-
     function canCreateCareRecords() {
-      return isBootstrapAdmin() || appRoleOrPermission('editPatients') || appRoleOrPermission('manageTasks');
+      return isBootstrapAdmin() || isVolunteer()
+        || (signedIn() && request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('mustChangePassword', false) != true
+          && ((profileActive()
+              && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') in ['admin', 'manager']
+                || (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') != 'volunteer'
+                  && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
+                  && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get('editPatients', false) == true
+                    || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get('manageTasks', false) == true))))
+            || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid)
+              && (request.auth.token.get('role', '') in ['admin', 'manager']
+                || (request.auth.token.get('role', '') != 'volunteer'
+                  && request.auth.token.get('permissions', {}) is map
+                  && (request.auth.token.permissions.get('editPatients', false) == true
+                    || request.auth.token.permissions.get('manageTasks', false) == true))))));
     }
 
     function canManageDirectory() {
@@ -129,6 +134,7 @@ service cloud.firestore {
 
     function isTaskAssignee(patientId, taskId) {
       return profileActive()
+        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') != 'volunteer'
         && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true
         && taskId is string && taskId.size() > 0
         && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
@@ -320,8 +326,8 @@ service cloud.firestore {
         allow get, list: if canViewPatients()
           && (canEditPatients() || canManageTasks()
             || (signedIn() && resource.data.get('assignedToUid', null) == request.auth.uid));
-        allow create: if (canEditPatients() || canManageTasks())
-          && request.resource.data.get('status', '') != 'Completed';
+        allow create: if request.resource.data.get('status', '') != 'Completed'
+          && (isVolunteer() || canEditPatients() || canManageTasks());
         allow update: if (isTaskAssignee(patientId, taskId)
             && request.resource.data.diff(resource.data).affectedKeys()
               .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId'])
@@ -337,7 +343,7 @@ service cloud.firestore {
 
       match /interactions/{interactionId} {
         allow get, list: if canViewPatients();
-        allow create: if canEditPatients() && ownsAppendMetadata();
+        allow create: if (isVolunteer() || canEditPatients()) && ownsAppendMetadata();
         allow update: if false;
         allow delete: if canDeletePatients();
       }
