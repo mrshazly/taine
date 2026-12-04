@@ -20,6 +20,13 @@ const {
       await setDoc(doc(db, 'teamDirectory/staff-2'), { uid: 'staff-2', email: 'staff2@example.com', name: 'Staff Two', role: 'staff', active: true });
       await setDoc(doc(db, 'userAccess/staff-1'), { email: 'staff@example.com', role: 'staff', active: true, permissions: { viewPatients: true } });
       await setDoc(doc(db, 'userAccess/disabled'), { email: 'disabled@example.com', role: 'admin', active: false, permissions: { viewPatients: true } });
+      await setDoc(doc(db, 'userAccess/volunteer-1'), {
+        email: 'volunteer@example.com', role: 'volunteer', active: true,
+        permissions: { viewPatients: true, editPatients: true, deletePatients: true, manageTasks: true },
+      });
+      await setDoc(doc(db, 'patients/test-patient/tasks/volunteer-assigned'), {
+        title: 'Volunteer-assigned task', assignedToUid: 'volunteer-1', status: 'Required',
+      });
     });
 
     const primary = env.authenticatedContext('super-admin', { email: 'captintito22@gmail.com', email_verified: true }).firestore();
@@ -84,6 +91,30 @@ const {
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient'), {
       patientName: 'test', phone: '0000000000', injuryType: 'Synthetic test only', createdAt: serverTimestamp(), createdBy: 'manager',
     }));
+    const volunteer = env.authenticatedContext('volunteer-1', { email: 'volunteer@example.com', email_verified: true }).firestore();
+    await assertSucceeds(getDoc(doc(volunteer, 'patients/test-patient')));
+    await assertFails(setDoc(doc(volunteer, 'patients/new-patient'), { patientName: 'Not allowed' }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient'), { patientName: 'Unauthorized edit' }));
+    await assertFails(deleteDoc(doc(volunteer, 'patients/test-patient')));
+    const volunteerRecords = [
+      ['attachments/volunteer-file', { name: 'Volunteer file', type: 'Other', dataBase64: 'YQ==', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
+      ['tasks/volunteer-request', { title: 'New follow-up', status: 'Required', assignedToUid: 'staff-1' }],
+      ['interactions/volunteer-note', { channel: 'Phone', outcome: 'Reached patient', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
+      ['timeline/volunteer-event', { title: 'New event', eventDate: '2026-12-04', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
+      ['services/volunteer-service', { name: 'New service', date: '2026-12-04', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
+      ['costs/volunteer-cost', { description: 'New cost', amount: 10, currency: 'EGP', date: '2026-12-04', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
+    ];
+    for (const [path, data] of volunteerRecords) await assertSucceeds(setDoc(doc(volunteer, `patients/test-patient/${path}`), data));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient/tasks/volunteer-assigned'), {
+      status: 'Contacting', updatedAt: serverTimestamp(), updatedBy: 'volunteer-1',
+    }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient/timeline/volunteer-event'), { title: 'Changed' }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient/services/volunteer-service'), { name: 'Changed' }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient/costs/volunteer-cost'), { amount: 99 }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient/attachments/volunteer-file'), { name: 'Changed' }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/test-patient/interactions/volunteer-note'), { outcome: 'Changed' }));
+    for (const [path] of volunteerRecords) await assertFails(deleteDoc(doc(volunteer, `patients/test-patient/${path}`)));
+    console.log('PASS: volunteers can add new patient-file records across tabs but cannot edit, delete, create patients, or update assigned tasks');
     const activeMember = env.authenticatedContext('staff-1', { email: 'staff@example.com', email_verified: true }).firestore();
     await assertSucceeds(setDoc(doc(activeMember, 'passwordResetRequests/staff-1'), {
       uid: 'staff-1', email: 'staff@example.com', name: 'Staff One', status: 'pending', requestedAt: serverTimestamp(),
