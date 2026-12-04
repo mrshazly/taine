@@ -94,8 +94,8 @@ service cloud.firestore {
 
     match /userAccess/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || canManageUsers());
-      allow create, update: if canManageUsers();
-      allow delete: if false;
+      // Authorization profiles are written only by Admin SDK callables; never by client-side role editors.
+      allow create, update, delete: if false;
     }
 
     match /patients/{patientId} {

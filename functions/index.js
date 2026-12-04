@@ -8,7 +8,7 @@ initializeApp();
 const db = getFirestore();
 const auth = getAuth();
 const REGION = 'us-central1';
-const BOOTSTRAP_ADMIN_EMAIL = String(process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase();
+const BOOTSTRAP_ADMIN_EMAIL = String(process.env.BOOTSTRAP_ADMIN_EMAIL || 'captintito22@gmail.com').trim().toLowerCase();
 const PERMISSIONS = ['viewPatients', 'editPatients', 'manageUsers', 'viewReports', 'manageSettings'];
 const ALL_PERMISSIONS = Object.fromEntries(PERMISSIONS.map(key => [key, true]));
 const BUCKET_NAME = 'wfh-wounds.firebasestorage.app';
@@ -33,6 +33,24 @@ function validatePermissions(value) {
   const unique = [...new Set(value)];
   if (!unique.includes('viewPatients')) unique.push('viewPatients');
   return Object.fromEntries(PERMISSIONS.map(key => [key, unique.includes(key)]));
+}
+
+function requireSuperAdmin(request) {
+  const caller = requireUser(request);
+  const email = String(caller.token.email || '').trim().toLowerCase();
+  if (!BOOTSTRAP_ADMIN_EMAIL || email !== BOOTSTRAP_ADMIN_EMAIL
+      || caller.token.email_verified !== true || caller.token.role !== 'admin') {
+    throw new HttpsError('permission-denied', 'Only the verified primary administrator may manage staff accounts.');
+  }
+  return caller;
+}
+
+function validateStaffRole(value) {
+  const role = String(value || 'staff').trim().toLowerCase();
+  if (!['staff', 'manager', 'volunteer'].includes(role)) {
+    throw new HttpsError('invalid-argument', 'Choose Staff, Manager, or Volunteer.');
+  }
+  return role;
 }
 
 exports.initializeAdmin = onCall({ region: REGION }, async request => {
@@ -72,64 +90,141 @@ exports.initializeAdmin = onCall({ region: REGION }, async request => {
 });
 
 exports.createStaffAccount = onCall({ region: REGION }, async request => {
-  requirePermission(request, 'manageUsers');
+  requireSuperAdmin(request);
   const email = String(request.data?.email || '').trim().toLowerCase();
   const password = String(request.data?.password || '');
+  const name = String(request.data?.name || '').trim();
+  const phone = String(request.data?.phone || '').trim();
+  const role = validateStaffRole(request.data?.role);
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new HttpsError('invalid-argument', 'أدخل بريدًا إلكترونيًا صحيحًا.');
+    throw new HttpsError('invalid-argument', 'Enter a valid email address.');
   }
-  if (password.length < 12) throw new HttpsError('invalid-argument', 'كلمة المرور المؤقتة يجب أن تكون 12 حرفًا على الأقل.');
-  if (email === BOOTSTRAP_ADMIN_EMAIL) throw new HttpsError('already-exists', 'هذا البريد محجوز لحساب الأدمن الأساسي.');
-  const permissions = validatePermissions(request.data?.permissions);
+  if (password.length < 12) throw new HttpsError('invalid-argument', 'Temporary password must be at least 12 characters.');
+  if (!name || name.length > 120 || phone.length > 40) throw new HttpsError('invalid-argument', 'Enter a valid name and phone number.');
+  if (email === BOOTSTRAP_ADMIN_EMAIL) throw new HttpsError('already-exists', 'The primary administrator account is reserved.');
+  const permissions = validatePermissions(request.data?.permissions || ['viewPatients']);
+  let user;
   try {
-    const user = await auth.createUser({ email, password, emailVerified: false, disabled: false });
-    await auth.setCustomUserClaims(user.uid, { role: 'staff', permissions, mustChangePassword: true });
-    return { uid: user.uid, email: user.email };
+    user = await auth.createUser({ email, password, displayName: name, emailVerified: false, disabled: false });
+    await auth.setCustomUserClaims(user.uid, { role, permissions, mustChangePassword: true });
+    const batch = db.batch();
+    batch.set(db.doc(`userAccess/${user.uid}`), {
+      active: true, email, role, permissions,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+    });
+    batch.set(db.doc(`teamDirectory/${user.uid}`), {
+      uid: user.uid, name, email, phone, role, active: true,
+      createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+    });
+    await batch.commit();
+    return { uid: user.uid, email, name, role };
   } catch (error) {
+    if (user) {
+      await auth.deleteUser(user.uid).catch(() => {});
+      const batch = db.batch();
+      batch.delete(db.doc(`userAccess/${user.uid}`));
+      batch.delete(db.doc(`teamDirectory/${user.uid}`));
+      await batch.commit().catch(() => {});
+    }
     if (error instanceof HttpsError) throw error;
-    if (error.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'هذا البريد مسجل بالفعل.');
-    throw new HttpsError('internal', 'تعذر إنشاء حساب الموظف.');
+    if (error.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'This email is already registered.');
+    throw new HttpsError('internal', 'Could not create the staff account and profile.');
   }
 });
 
 exports.listStaffAccounts = onCall({ region: REGION }, async request => {
-  requirePermission(request, 'manageUsers');
-  const accounts = [];
+  requireSuperAdmin(request);
+  const users = [];
   let pageToken;
   do {
     const result = await auth.listUsers(1000, pageToken);
-    for (const user of result.users) {
-      if (user.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) continue;
-      accounts.push({
-        uid: user.uid,
-        email: user.email || '',
-        disabled: user.disabled,
-        permissions: user.customClaims?.permissions || {}
-      });
-    }
+    users.push(...result.users.filter(user => user.email?.toLowerCase() !== BOOTSTRAP_ADMIN_EMAIL));
     pageToken = result.pageToken;
   } while (pageToken);
+
+  const accounts = [];
+  for (let offset = 0; offset < users.length; offset += 400) {
+    const page = users.slice(offset, offset + 400);
+    const refs = page.flatMap(user => [db.doc(`userAccess/${user.uid}`), db.doc(`teamDirectory/${user.uid}`)]);
+    const docs = refs.length ? await db.getAll(...refs) : [];
+    for (let i = 0; i < page.length; i += 1) {
+      const access = docs[i * 2]?.exists ? docs[i * 2].data() : {};
+      const team = docs[i * 2 + 1]?.exists ? docs[i * 2 + 1].data() : {};
+      accounts.push({
+        uid: page[i].uid,
+        email: page[i].email || '',
+        name: team.name || page[i].displayName || '',
+        phone: team.phone || '',
+        role: access.role || page[i].customClaims?.role || 'staff',
+        disabled: page[i].disabled,
+        permissions: access.permissions || page[i].customClaims?.permissions || {}
+      });
+    }
+  }
   return { accounts };
 });
 
 exports.updateStaffAccount = onCall({ region: REGION }, async request => {
-  requirePermission(request, 'manageUsers');
-  const uid = String(request.data?.uid || '');
-  if (!uid) throw new HttpsError('invalid-argument', 'معرّف المستخدم غير موجود.');
+  const caller = requireSuperAdmin(request);
+  const uid = String(request.data?.uid || '').trim();
+  if (!uid) throw new HttpsError('invalid-argument', 'User ID is required.');
+  if (uid === caller.uid) throw new HttpsError('failed-precondition', 'The primary administrator account cannot be changed here.');
   const target = await auth.getUser(uid);
-  if (target.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL || uid === request.auth.uid) {
-    throw new HttpsError('failed-precondition', 'لا يمكن تغيير حساب الأدمن الأساسي أو حسابك الحالي من هذه الشاشة.');
+  if (target.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL) {
+    throw new HttpsError('failed-precondition', 'The primary administrator account is protected.');
   }
-  const customClaims = { ...(target.customClaims || {}), role: 'staff' };
-  if (Object.prototype.hasOwnProperty.call(request.data || {}, 'permissions')) {
-    customClaims.permissions = validatePermissions(request.data.permissions);
+
+  const accessRef = db.doc(`userAccess/${uid}`);
+  const teamRef = db.doc(`teamDirectory/${uid}`);
+  const [accessSnap, teamSnap] = await Promise.all([accessRef.get(), teamRef.get()]);
+  const access = accessSnap.exists ? accessSnap.data() : {};
+  const team = teamSnap.exists ? teamSnap.data() : {};
+  const role = Object.prototype.hasOwnProperty.call(request.data || {}, 'role')
+    ? validateStaffRole(request.data.role)
+    : validateStaffRole(access.role || target.customClaims?.role);
+  const name = Object.prototype.hasOwnProperty.call(request.data || {}, 'name')
+    ? String(request.data.name || '').trim() : String(team.name || target.displayName || '').trim();
+  const phone = Object.prototype.hasOwnProperty.call(request.data || {}, 'phone')
+    ? String(request.data.phone || '').trim() : String(team.phone || '').trim();
+  const email = Object.prototype.hasOwnProperty.call(request.data || {}, 'email')
+    ? String(request.data.email || '').trim().toLowerCase() : String(target.email || '').trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email === BOOTSTRAP_ADMIN_EMAIL) {
+    throw new HttpsError('invalid-argument', 'Enter a valid non-administrator email address.');
   }
-  await auth.setCustomUserClaims(uid, customClaims);
-  if (typeof request.data?.disabled === 'boolean') {
-    await auth.updateUser(uid, { disabled: request.data.disabled });
-    if (request.data.disabled) await auth.revokeRefreshTokens(uid);
+  if (!name || name.length > 120 || phone.length > 40) throw new HttpsError('invalid-argument', 'Enter a valid name and phone number.');
+  const permissions = Object.prototype.hasOwnProperty.call(request.data || {}, 'permissions')
+    ? validatePermissions(request.data.permissions)
+    : (access.permissions || target.customClaims?.permissions || validatePermissions(['viewPatients']));
+  const claims = { ...(target.customClaims || {}), role, permissions };
+  const authUpdate = { displayName: name };
+  const emailChanged = email !== target.email;
+  if (emailChanged) {
+    authUpdate.email = email;
+    authUpdate.emailVerified = false;
   }
-  return { ok: true };
+  if (typeof request.data?.disabled === 'boolean') authUpdate.disabled = request.data.disabled;
+
+  try {
+    await auth.updateUser(uid, authUpdate);
+    await auth.setCustomUserClaims(uid, claims);
+    if (request.data?.disabled === true || emailChanged) await auth.revokeRefreshTokens(uid);
+    const isActive = request.data?.disabled === true ? false : request.data?.disabled === false ? true : access.active !== false;
+    const batch = db.batch();
+    batch.set(accessRef, {
+      ...access, active: isActive, email, role, permissions,
+      updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid
+    }, { merge: true });
+    batch.set(teamRef, {
+      ...team, uid, name, email, phone, role, active: isActive,
+      updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid
+    }, { merge: true });
+    await batch.commit();
+  } catch (error) {
+    if (error.code === 'auth/email-already-exists') throw new HttpsError('already-exists', 'That email is already in use.');
+    if (error instanceof HttpsError) throw error;
+    throw new HttpsError('internal', 'The account update may be partially applied; refresh the account list and verify the profile before retrying.');
+  }
+  return { ok: true, email, role };
 });
 
 exports.completeForcedPasswordChange = onCall({ region: REGION }, async request => {
