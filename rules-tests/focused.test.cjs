@@ -27,8 +27,48 @@ const {
       email: 'staff2@example.com', role: 'manager', active: true, permissions: { viewPatients: true },
       name: 'Staff Two', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
     }));
+    await assertSucceeds(setDoc(doc(primary, 'teamDirectory/staff-3'), {
+      uid: 'staff-3', email: 'staff3@example.com', name: 'Staff Three', phone: '', role: 'staff', active: true,
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'userAccess/staff-3'), {
+      email: 'staff3@example.com', role: 'staff', active: true, permissions: { viewPatients: true },
+      name: 'Staff Three', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'appInvites/new.member@example.com'), {
+      email: 'new.member@example.com', name: 'New Member', phone: '', role: 'staff', active: true,
+      permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    const invitee = env.authenticatedContext('new-member-uid', { email: 'new.member@example.com', email_verified: true }).firestore();
+    await assertSucceeds(getDoc(doc(invitee, 'appInvites/new.member@example.com')));
+    const claimBatch = writeBatch(invitee);
+    claimBatch.set(doc(invitee, 'userAccess/new-member-uid'), {
+      email: 'new.member@example.com', role: 'staff', active: true, permissions: { viewPatients: true },
+      name: 'New Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'new-member-uid',
+    });
+    claimBatch.set(doc(invitee, 'teamDirectory/new-member-uid'), {
+      uid: 'new-member-uid', email: 'new.member@example.com', name: 'New Member', phone: '', role: 'staff', active: true,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'new-member-uid',
+    });
+    await assertSucceeds(claimBatch.commit());
+    const mismatched = env.authenticatedContext('wrong-email-uid', { email: 'someone.else@example.com', email_verified: true }).firestore();
+    const mismatchedBatch = writeBatch(mismatched);
+    mismatchedBatch.set(doc(mismatched, 'userAccess/wrong-email-uid'), {
+      email: 'new.member@example.com', role: 'staff', active: true, permissions: { viewPatients: true },
+      name: 'New Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'wrong-email-uid',
+    });
+    mismatchedBatch.set(doc(mismatched, 'teamDirectory/wrong-email-uid'), {
+      uid: 'wrong-email-uid', email: 'new.member@example.com', name: 'New Member', phone: '', role: 'staff', active: true,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'wrong-email-uid',
+    });
+    await assertFails(mismatchedBatch.commit());
+    await assertFails(setDoc(doc(primary, 'appInvites/admin-role@example.com'), {
+      email: 'admin-role@example.com', name: 'Invalid Role', phone: '', role: 'admin', active: true,
+      permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
     const manager = env.authenticatedContext('manager', { email: 'manager@example.com', email_verified: true, role: 'manager' }).firestore();
     await assertFails(updateDoc(doc(manager, 'userAccess/staff-2'), { role: 'staff', active: false }));
+    await assertFails(setDoc(doc(manager, 'appInvites/unauthorized@example.com'), { email: 'unauthorized@example.com', role: 'staff', active: true }));
+    await assertFails(getDoc(doc(manager, 'appInvites/new.member@example.com')));
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient'), {
       patientName: 'test', phone: '0000000000', injuryType: 'Synthetic test only', createdAt: serverTimestamp(), createdBy: 'manager',
     }));
@@ -71,7 +111,7 @@ const {
     }));
     await assertSucceeds(setDoc(doc(staff, 'patients/test-patient/costs/task-cost'), {
       description: 'Clinic fee', amount: 300, currency: 'EGP', date: '2026-12-04',
-      paymentStatus: 'Paid manually', taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1',
+      taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1',
     }));
     await assertSucceeds(setDoc(doc(staff, 'patients/test-patient/attachments/task-receipt'), {
       name: 'receipt.txt', type: 'Invoice / receipt', mimeType: 'text/plain', size: 1,
@@ -84,7 +124,7 @@ const {
     await assertSucceeds(updateDoc(doc(primary, `patients/test-patient/services/${service.id}`), { name: 'Corrected by admin', updatedAt: serverTimestamp(), updatedBy: 'super-admin' }));
     await assertSucceeds(deleteDoc(doc(primary, `patients/test-patient/timeline/${timeline.id}`)));
 
-    console.log('PASS: primary Super Admin creates app access; manager cannot change roles');
+    console.log('PASS: Super Admin creates email-only app invite; verified matching-email user claims it; mismatched email and arbitrary role are denied');
     console.log('PASS: inactive userAccess profile blocks stale admin claims');
     console.log('PASS: assigned staff completes task with matching service and timeline batch');
     console.log('PASS: staff records task costs and receipts; direct completion without records is denied');

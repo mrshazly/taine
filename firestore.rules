@@ -147,6 +147,58 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/patients/$(patientId)/timeline/$(timelineId)).data.get('taskId', '') == taskId;
     }
 
+    function hasActiveEmailInvite() {
+      return signedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.get('email', '').size() > 0
+        && exists(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data.get('email', '').lower() == request.auth.token.email.lower()
+        && get(/databases/$(database)/documents/appInvites/$(request.auth.token.email.lower())).data.get('active', false) == true;
+    }
+
+    function canClaimEmailInvite(uid) {
+      let invitePath = /databases/$(database)/documents/appInvites/$(request.auth.token.email.lower());
+      return hasActiveEmailInvite()
+        && request.auth.uid == uid
+        && get(invitePath).data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('email', '') is string
+        && request.resource.data.get('email', '').lower() == request.auth.token.email.lower()
+        && request.resource.data.get('role', '') == get(invitePath).data.get('role', '')
+        && request.resource.data.get('active', false) == true
+        && request.resource.data.get('name', '') == get(invitePath).data.get('name', '')
+        && request.resource.data.get('phone', '') == get(invitePath).data.get('phone', '');
+    }
+
+    match /appInvites/{emailKey} {
+      allow get: if isBootstrapAdmin()
+        || (signedIn() && request.auth.token.get('email_verified', false) == true
+          && request.auth.token.get('email', '').lower() == emailKey.lower()
+          && resource.data.get('email', '').lower() == emailKey.lower());
+      allow list: if isBootstrapAdmin();
+      allow create: if isBootstrapAdmin()
+        && emailKey == request.resource.data.get('email', '').lower()
+        && request.resource.data.get('email', '') is string
+        && request.resource.data.get('email', '').lower() != 'captintito22@gmail.com'
+        && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('active', false) is bool
+        && request.resource.data.get('permissions', {}) is map
+        && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients'])
+        && request.resource.data.get('createdAt', null) == request.time
+        && request.resource.data.get('updatedAt', null) == request.time
+        && request.resource.data.get('updatedBy', '') == request.auth.uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'phone', 'role', 'active', 'permissions', 'createdAt', 'updatedAt', 'updatedBy']);
+      allow update: if isBootstrapAdmin()
+        && emailKey == resource.data.get('email', '').lower()
+        && request.resource.data.get('email', '') == resource.data.get('email', '')
+        && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
+        && request.resource.data.get('active', false) is bool
+        && request.resource.data.get('updatedAt', null) == request.time
+        && request.resource.data.get('updatedBy', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'role', 'active', 'permissions', 'updatedAt', 'updatedBy']);
+      allow delete: if false;
+    }
+
     match /userAccess/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isBootstrapAdmin());
       allow create: if isBootstrapAdmin()
@@ -167,7 +219,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'email', 'role', 'active', 'permissions', 'name', 'phone',
           'createdAt', 'updatedAt', 'updatedBy'
-        ]);
+        ])
+        || (canClaimEmailInvite(uid)
+          && request.resource.data.get('permissions', {}) is map
+          && request.resource.data.get('permissions', {}).keys().hasOnly(['viewPatients'])
+          && request.resource.data.get('permissions', {}).get('viewPatients', false) == true
+          && request.resource.data.get('createdAt', null) == request.time
+          && request.resource.data.get('updatedAt', null) == request.time
+          && request.resource.data.get('updatedBy', '') == request.auth.uid
+          && request.resource.data.keys().hasOnly(['email', 'role', 'active', 'permissions', 'name', 'phone', 'createdAt', 'updatedAt', 'updatedBy']));
       allow update: if isBootstrapAdmin()
         && uid != request.auth.uid
         && resource.data.get('email', '').lower() != 'captintito22@gmail.com'
@@ -273,7 +333,13 @@ service cloud.firestore {
         && request.resource.data.get('email', '') is string
         && request.resource.data.get('email', '').lower() != 'captintito22@gmail.com'
         && request.resource.data.get('role', '') in ['staff', 'manager', 'volunteer']
-        && request.resource.data.get('active', false) is bool;
+        && request.resource.data.get('active', false) is bool
+        || (canClaimEmailInvite(memberId)
+          && request.resource.data.get('uid', '') == memberId
+          && request.resource.data.get('createdAt', null) == request.time
+          && request.resource.data.get('updatedAt', null) == request.time
+          && request.resource.data.get('updatedBy', '') == request.auth.uid
+          && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'phone', 'role', 'active', 'createdAt', 'updatedAt', 'updatedBy']));
       allow update: if isBootstrapAdmin()
         && memberId != request.auth.uid
         && request.resource.data.get('uid', '') == memberId
