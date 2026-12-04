@@ -65,6 +65,18 @@ const {
       email: 'admin-role@example.com', name: 'Invalid Role', phone: '', role: 'admin', active: true,
       permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
     }));
+    const lockedLegacy = env.authenticatedContext('locked-legacy', {
+      email: 'locked@example.com', email_verified: true, role: 'manager',
+      permissions: { viewPatients: true, editPatients: true, manageTasks: true }, mustChangePassword: true,
+    }).firestore();
+    await assertFails(getDoc(doc(lockedLegacy, 'patients/test-patient')));
+    await assertFails(setDoc(doc(lockedLegacy, 'patients/test-patient/services/locked-service'), {
+      name: 'Unauthorized locked service', date: '2026-12-04', createdAt: serverTimestamp(), createdBy: 'locked-legacy',
+    }));
+    await assertFails(setDoc(doc(lockedLegacy, 'patients/test-patient/costs/locked-cost'), {
+      description: 'Unauthorized locked cost', amount: 1, currency: 'EGP', date: '2026-12-04',
+      createdAt: serverTimestamp(), createdBy: 'locked-legacy',
+    }));
     const manager = env.authenticatedContext('manager', { email: 'manager@example.com', email_verified: true, role: 'manager' }).firestore();
     await assertFails(updateDoc(doc(manager, 'userAccess/staff-2'), { role: 'staff', active: false }));
     await assertFails(setDoc(doc(manager, 'appInvites/unauthorized@example.com'), { email: 'unauthorized@example.com', role: 'staff', active: true }));
@@ -115,6 +127,26 @@ const {
       email: 'former.member@example.com', role: 'manager', active: true, permissions: { viewPatients: true },
       name: 'Former Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'member-to-delete',
     }));
+    await assertSucceeds(setDoc(doc(primary, 'teamDirectory/member-to-delete'), {
+      uid: 'member-to-delete', email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'userAccess/member-to-delete'), {
+      email: 'former.member@example.com', role: 'manager', active: true, permissions: { viewPatients: true },
+      name: 'Former Member', phone: '', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    await assertSucceeds(setDoc(doc(primary, 'appInvites/former.member@example.com'), {
+      email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
+      permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
+    }));
+    const repeatDeleteBatch = writeBatch(primary);
+    repeatDeleteBatch.set(doc(primary, 'appAccessRevocations/member-to-delete'), {
+      uid: 'member-to-delete', email: 'former.member@example.com', removedAt: serverTimestamp(), removedBy: 'super-admin',
+    });
+    repeatDeleteBatch.delete(doc(primary, 'userAccess/member-to-delete'));
+    repeatDeleteBatch.delete(doc(primary, 'teamDirectory/member-to-delete'));
+    repeatDeleteBatch.delete(doc(primary, 'appInvites/former.member@example.com'));
+    await assertSucceeds(repeatDeleteBatch.commit());
+    await assertFails(getDoc(doc(formerMember, 'patients/test-patient')));
     await assertSucceeds(setDoc(doc(primary, 'appInvites/former.member@example.com'), {
       email: 'former.member@example.com', name: 'Former Member', phone: '', role: 'manager', active: true,
       permissions: { viewPatients: true }, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'super-admin',
@@ -184,8 +216,9 @@ const {
     await assertSucceeds(deleteDoc(doc(primary, `patients/test-patient/timeline/${timeline.id}`)));
 
     console.log('PASS: Super Admin creates email-only app invite; verified matching-email user claims it; mismatched email and arbitrary role are denied');
-    console.log('PASS: deleted member leaves app roster, stale claims lose access, and active email reinvitation restores access without deleting Auth');
+    console.log('PASS: deleted member and retries with an existing revocation marker stay atomic; stale claims lose access until active email reinvitation');
     console.log('PASS: active members may request password resets; only the Super Admin can list or resolve requests');
+    console.log('PASS: users with forced-password-change claims cannot access patient data or create care records');
     console.log('PASS: inactive userAccess profile blocks stale admin claims');
     console.log('PASS: assigned staff completes task with matching service and timeline batch');
     console.log('PASS: staff records task costs and receipts; direct completion without records is denied');
