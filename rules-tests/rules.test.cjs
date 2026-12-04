@@ -45,6 +45,18 @@ const {
       });
       await setDoc(doc(db, 'appData/sharedPatients'), { records: [], updatedAt: new Date() });
       await setDoc(doc(db, 'users/legacy/appData/patients'), { records: [] });
+      for (const [uid, email, role, permissions] of [
+        ['staff-1', 'staff@example.com', 'staff', { viewPatients: true }],
+        ['settings-admin', 'settings-admin@example.com', 'staff', { viewPatients: true, manageSettings: true }],
+        ['legacy', 'legacy@example.com', 'staff', { viewPatients: true }],
+        ['editor-1', 'editor@example.com', 'staff', { viewPatients: true, editPatients: true }],
+        ['directory-admin', 'directory@example.com', 'staff', { viewPatients: true, manageDirectory: true }],
+        ['user-manager', 'user-manager@example.com', 'staff', { viewPatients: true, manageUsers: true }],
+      ]) {
+        await setDoc(doc(db, `userAccess/${uid}`), {
+          email, role, active: true, permissions,
+        });
+      }
     });
 
     const anonymousDb = testEnv.unauthenticatedContext().firestore();
@@ -75,6 +87,15 @@ const {
     await assertSucceeds(updateDoc(doc(settingsAdminDb, 'appSettings/general'), {
       timeZone: 'America/New_York', updatedAt: serverTimestamp(), updatedBy: 'settings-admin',
     }));
+    const userManagerDb = testEnv.authenticatedContext('user-manager', {
+      email: 'user-manager@example.com', email_verified: true,
+      permissions: { viewPatients: true, manageUsers: true },
+    }).firestore();
+    await assertFails(setDoc(doc(userManagerDb, 'userAccess/user-manager'), {
+      active: true, email: 'user-manager@example.com', role: 'admin',
+      permissions: { viewPatients: true, manageUsers: true },
+    }));
+    await assertFails(updateDoc(doc(userManagerDb, 'userAccess/staff-1'), { role: 'manager', active: true }));
     const legacyOwnerDb = testEnv.authenticatedContext('legacy', {
       email: 'legacy@example.com', email_verified: true,
       permissions: { viewPatients: true },
@@ -107,6 +128,7 @@ const {
     console.log('PASS: unverified email access denied');
     console.log('PASS: legacy patient paths remain compatible');
     console.log('PASS: claims-based staff patient access and team directory read');
+    console.log('PASS: staff cannot escalate roles or write authorization profiles directly');
     console.log('PASS: application settings are readable by staff but writable only by settings managers');
     console.log('PASS: assignee may update workflow fields but cannot reassign/delete tasks');
     console.log('PASS: timeline is append-only and patient records archive instead of delete');
