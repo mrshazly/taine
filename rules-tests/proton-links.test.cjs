@@ -32,8 +32,11 @@ const { doc, collection, setDoc, getDocs, updateDoc, deleteDoc, serverTimestamp 
     await assertFails(updateDoc(doc(viewer, 'patients/p1'), { patientName: 'Unauthorized change' }));
     await assertFails(updateDoc(link, { label: 'Viewer rename' }));
     await assertFails(deleteDoc(link));
-    await assertSucceeds(updateDoc(doc(editor, 'patients/p1/protonLinks/folder1'), { label: 'Renamed folder' }));
-    await assertFails(updateDoc(doc(editor, 'patients/p1/protonLinks/folder1'), { url: 'https://drive.proton.me/urls/changed' }));
+    const editorLink = doc(editor, 'patients/p1/protonLinks/folder1');
+    await assertSucceeds(updateDoc(editorLink, { label: 'Renamed folder', url: 'https://drive.proton.me/urls/changed' }));
+    await assertFails(updateDoc(editorLink, { url: 'https://example.com/unsafe' }));
+    await assertFails(updateDoc(editorLink, { url: 'http://drive.proton.me/urls/insecure' }));
+    await assertFails(updateDoc(editorLink, { createdBy: 'another-user' }));
     await assertFails(setDoc(doc(viewer, 'patients/p1/protonLinks/bad-host'), {
       label: 'Not Proton', url: 'https://example.com/file', createdAt: serverTimestamp(), createdBy: 'viewer',
     }));
@@ -45,6 +48,6 @@ const { doc, collection, setDoc, getDocs, updateDoc, deleteDoc, serverTimestamp 
     }));
     await assertFails(getDocs(collection(noAccess, 'patients/p1/protonLinks')));
     await assertSucceeds(deleteDoc(doc(editor, 'patients/p1/protonLinks/folder1')));
-    console.log('PASS: patient viewers can add/read links; patient editors can rename only the label and remove links; unauthorized edits, deletes, non-Proton URLs, and impersonation are denied');
+    console.log('PASS: patient viewers can add/read links; patient editors can change a valid Proton label/URL and remove links; unauthorized edits, deletes, invalid URLs, and creator changes are denied');
   } finally { await env.cleanup(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
