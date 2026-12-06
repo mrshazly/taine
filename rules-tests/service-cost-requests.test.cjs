@@ -17,6 +17,7 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /outcome:'canceled'/, 'canceling a Cost request must cancel its linked service');
   assert.match(html, /\.patient-overview-grid\{grid-template-columns:minmax\(0,4fr\) minmax\(0,1fr\)/, 'overview should use a flexible 80/20 layout');
   assert.match(html, /patient-basic-info-grid.*auto-fit.*treatment-notes-summary/s, 'Basic Information boxes should fit available width and Treatment notes should adapt across columns');
+  assert.match(html, /adaptiveContentBoxes.*auto-fit.*grid-auto-rows:max-content/s, 'cards and form grids throughout the app should size adaptively without equal-height empty boxes');
   assert.match(html, /outcome:'inprogress',notes:o\.completionOutcome/, 'task-completed services begin In Progress and create their Cost request');
   assert.match(html, /uid:state\.user\.uid,page:state\.page/, 'navigation state must be scoped to the signed-in account');
   assert.match(html, /saved\.uid!==state\.user\.uid/, 'a different account must start at the Patients home page');
