@@ -9,7 +9,7 @@ const {
 
 (async () => {
   const env = await initializeTestEnvironment({
-    projectId: 'demo-wings-for-hope',
+    projectId: 'demo-wfh-focused-patient-records',
     firestore: { rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8') },
   });
   try {

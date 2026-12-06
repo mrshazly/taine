@@ -9,6 +9,16 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   const rootHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.equal(rootHtml, html, 'root index.html must mirror the deployed hosting source');
   assert.match(html, /reportAttachmentId===id\|\|x\.requestedReportAttachmentId===id/, 'attachment deletion must protect linked service reports');
+  assert.match(html, /Notes about service type/, 'Medical Service form must include free-form service notes');
+  assert.match(html, /\['inprogress','In Progress'\]/, 'Medical Service outcome must use the requested dropdown');
+  assert.doesNotMatch(html, /input\('attachmentId','Linked report \/ scan'/, 'Medical Service form must not show Linked report');
+  assert.match(html, /if\(data\.outcome==='inprogress'\)/, 'only In Progress services should create a Cost request');
+  assert.match(html, /data-cancel-service-cost/, 'Cost view must expose a request cancellation action');
+  assert.match(html, /outcome:'canceled'/, 'canceling a Cost request must cancel its linked service');
+  assert.match(html, /\.patient-overview-grid\{grid-template-columns:minmax\(0,4fr\) minmax\(0,1fr\)/, 'overview should use a flexible 80/20 layout');
+  assert.match(html, /outcome:'inprogress',notes:o\.completionOutcome/, 'task-completed services begin In Progress and create their Cost request');
+  assert.match(html, /uid:state\.user\.uid,page:state\.page/, 'navigation state must be scoped to the signed-in account');
+  assert.match(html, /saved\.uid!==state\.user\.uid/, 'a different account must start at the Patients home page');
   assert.match(html, /data-success-service-cost/, 'Cost view must expose the Success action');
   assert.match(html, /data-fail-service-cost/, 'Cost view must expose the Failed action');
 
@@ -97,7 +107,7 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
       dataBase64: 'YQ==', createdAt: serverTimestamp(), createdBy: 'root',
     }));
     await assertSucceeds(updateDoc(doc(root, 'patients/p1/costs/cost-success'), {
-      requestStatus: 'success', amount: 1250, reportAttachmentId: 'report-1',
+      requestStatus: 'success', amount: 1250, reportAttachmentId: null,
       requestedReportAttachmentId: null, attachmentId: null, receiptStatus: 'optional',
       closedAt: serverTimestamp(), closedBy: 'root',
     }));
@@ -109,7 +119,7 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
       receiptStatus: 'not_required', closedAt: serverTimestamp(), closedBy: 'root',
     }));
 
-    console.log('PASS: service plus open Cost request is atomic for volunteers and completed tasks; volunteer edits/deletes remain denied; admin can close Success with a separate report reference and optional receipt, or Failed without attachments; report deletion guard and mirrored HTML are present.');
+    console.log('PASS: service plus open Cost request is atomic for volunteers and completed tasks; volunteer edits/deletes remain denied; admin can close Success without a report and with an optional payment receipt, or Failed without attachments; historical report deletion guard and mirrored HTML are present.');
   } finally {
     await env.cleanup();
   }
