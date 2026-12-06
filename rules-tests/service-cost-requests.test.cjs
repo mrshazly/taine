@@ -1,0 +1,116 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
+const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
+
+(async () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'hosting', 'index.html'), 'utf8');
+  const rootHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  assert.equal(rootHtml, html, 'root index.html must mirror the deployed hosting source');
+  assert.match(html, /reportAttachmentId===id\|\|x\.requestedReportAttachmentId===id/, 'attachment deletion must protect linked service reports');
+  assert.match(html, /data-success-service-cost/, 'Cost view must expose the Success action');
+  assert.match(html, /data-fail-service-cost/, 'Cost view must expose the Failed action');
+
+  const env = await initializeTestEnvironment({
+    projectId: 'demo-service-cost-requests',
+    firestore: { rules: fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8') },
+  });
+  try {
+    await env.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'patients/p1'), { patientName: 'Synthetic patient' });
+      await setDoc(doc(db, 'userAccess/volunteer'), {
+        email: 'volunteer@example.com', role: 'volunteer', active: true,
+        permissions: { viewPatients: true, addPatients: true },
+      });
+      await setDoc(doc(db, 'userAccess/manager'), {
+        email: 'manager@example.com', role: 'manager', active: true,
+        permissions: { viewPatients: true },
+      });
+      await setDoc(doc(db, 'patients/p1/tasks/task-completion'), {
+        title: 'Treatment visit', status: 'In Progress', assignedToUid: 'manager',
+      });
+    });
+
+    const volunteer = env.authenticatedContext('volunteer', {
+      email: 'volunteer@example.com', email_verified: true,
+    }).firestore();
+    const root = env.authenticatedContext('root', {
+      email: 'captintito22@gmail.com', email_verified: true,
+    }).firestore();
+    const manager = env.authenticatedContext('manager', {
+      email: 'manager@example.com', email_verified: true,
+    }).firestore();
+
+    async function createPair(db, serviceId, costId, name) {
+      const batch = writeBatch(db);
+      batch.set(doc(db, `patients/p1/services/${serviceId}`), {
+        name, date: '2026-12-06', attachmentId: 'report-1', reportName: 'Scan.pdf',
+        reportUploadedToProtonDrive: true, createdAt: serverTimestamp(), createdBy: 'volunteer',
+      });
+      batch.set(doc(db, `patients/p1/costs/${costId}`), {
+        description: `Medical service cost: ${name}`, amount: 0, currency: 'EGP', date: '2026-12-06',
+        evidenceType: '', receiptStatus: 'not_required', attachmentId: null,
+        requestType: 'medical_service', requestStatus: 'open', serviceId,
+        serviceName: name, requestedReportAttachmentId: 'report-1', reportAttachmentId: null,
+        reportName: 'Scan.pdf', reportUploadedToProtonDrive: true,
+        createdAt: serverTimestamp(), createdBy: 'volunteer',
+      });
+      await assertSucceeds(batch.commit());
+    }
+
+    const completion = writeBatch(manager);
+    completion.update(doc(manager, 'patients/p1/tasks/task-completion'), {
+      status: 'Completed', completionConfirmed: true, patientAttendance: 'confirmed',
+      completionOutcome: 'Treatment completed', completedAt: '2026-12-06',
+      completionServiceId: 'task-service', completionTimelineId: 'task-timeline',
+      costStatus: 'service_request_open', updatedAt: serverTimestamp(), updatedBy: 'manager',
+    });
+    completion.set(doc(manager, 'patients/p1/services/task-service'), {
+      name: 'Treatment visit', date: '2026-12-06', taskId: 'task-completion',
+      reportUploadedToProtonDrive: null, attachmentId: null, reportName: '',
+      createdAt: serverTimestamp(), createdBy: 'manager',
+    });
+    completion.set(doc(manager, 'patients/p1/timeline/task-timeline'), {
+      title: 'Task completed: Treatment visit', eventDate: '2026-12-06',
+      taskId: 'task-completion', createdAt: serverTimestamp(), createdBy: 'manager',
+    });
+    completion.set(doc(manager, 'patients/p1/costs/task-cost'), {
+      description: 'Medical service cost: Treatment visit', amount: 0, currency: 'EGP',
+      date: '2026-12-06', evidenceType: '', receiptStatus: 'not_required', attachmentId: null,
+      requestType: 'medical_service', requestStatus: 'open', serviceId: 'task-service',
+      serviceName: 'Treatment visit', taskId: 'task-completion', requestedReportAttachmentId: null,
+      reportAttachmentId: null, reportName: '', reportUploadedToProtonDrive: null,
+      createdAt: serverTimestamp(), createdBy: 'manager',
+    });
+    await assertSucceeds(completion.commit());
+
+    await createPair(volunteer, 'service-success', 'cost-success', 'Imaging');
+    await assertFails(updateDoc(doc(volunteer, 'patients/p1/services/service-success'), { outcome: 'unauthorized' }));
+    await assertFails(updateDoc(doc(volunteer, 'patients/p1/costs/cost-success'), { requestStatus: 'success' }));
+    await assertFails(deleteDoc(doc(volunteer, 'patients/p1/services/service-success')));
+    await assertFails(deleteDoc(doc(volunteer, 'patients/p1/costs/cost-success')));
+
+    await assertSucceeds(setDoc(doc(root, 'patients/p1/attachments/report-1'), {
+      name: 'Scan.pdf', type: 'Medical report', mimeType: 'application/pdf', size: 1,
+      dataBase64: 'YQ==', createdAt: serverTimestamp(), createdBy: 'root',
+    }));
+    await assertSucceeds(updateDoc(doc(root, 'patients/p1/costs/cost-success'), {
+      requestStatus: 'success', amount: 1250, reportAttachmentId: 'report-1',
+      requestedReportAttachmentId: null, attachmentId: null, receiptStatus: 'optional',
+      closedAt: serverTimestamp(), closedBy: 'root',
+    }));
+
+    await createPair(volunteer, 'service-failed', 'cost-failed', 'Consultation');
+    await assertSucceeds(updateDoc(doc(root, 'patients/p1/costs/cost-failed'), {
+      requestStatus: 'failed', amount: 0, reportAttachmentId: null,
+      requestedReportAttachmentId: null, attachmentId: null,
+      receiptStatus: 'not_required', closedAt: serverTimestamp(), closedBy: 'root',
+    }));
+
+    console.log('PASS: service plus open Cost request is atomic for volunteers and completed tasks; volunteer edits/deletes remain denied; admin can close Success with a separate report reference and optional receipt, or Failed without attachments; report deletion guard and mirrored HTML are present.');
+  } finally {
+    await env.cleanup();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
