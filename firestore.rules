@@ -138,10 +138,6 @@ service cloud.firestore {
       return isAdmin() || isManager() || permission('manageDirectory') || permission('manageSettings');
     }
 
-    function canManageUsers() {
-      return isAdmin() || permission('manageUsers');
-    }
-
     function canManageAppSettings() {
       return permission('manageSettings') || permission('manageUsers');
     }
