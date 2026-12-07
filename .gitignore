@@ -8,3 +8,5 @@ functions/.env.*
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+/rules-tests/cypress/screenshots/
+/rules-tests/cypress/videos/
