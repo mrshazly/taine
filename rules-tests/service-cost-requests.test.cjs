@@ -23,7 +23,8 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /saved\.uid!==state\.user\.uid/, 'a different account must start at the Patients home page');
   assert.match(html, /data-success-service-cost/, 'Cost view must expose the Success action');
   assert.match(html, /data-fail-service-cost/, 'Cost view must expose the Failed action');
-  assert.match(html, /Current payment attachment.*viewCurrentCostEvidence.*downloadCurrentCostEvidence/s, 'editing a Cost should show and allow opening/downloading its existing receipt');
+  assert.doesNotMatch(html, /Current payment attachment|viewCurrentCostEvidence|downloadCurrentCostEvidence/, 'Cost edit form must not render a duplicate current-attachment preview');
+  assert.match(html, /const costRows=costs\.map[\s\S]*data-view-file.*View receipt/, 'existing Cost receipts must remain viewable from the Costs tab');
   const successHandler = html.match(/async function completeServiceCostSuccess\(pid,request\)\{([\s\S]*?)\nasync function closeServiceCostFailed/);
   assert.ok(successHandler, 'Success closure handler should be present');
   assert.doesNotMatch(successHandler[1], /serviceRef|sub\(pid,'services'\)|outcome:/, 'closing Cost as Success must not alter Medical Service outcome');
