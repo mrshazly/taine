@@ -29,7 +29,7 @@ On the current Spark-compatible workflow, the primary Super Admin can invite by 
 
 ## Firestore rules tests
 
-Run `cd rules-tests && npm ci` and then `firebase emulators:exec --only firestore --project demo-wings-for-hope "cd rules-tests && npm run test:focused"` for the focused role, task-completion, service/timeline, cost, receipt, and grouped injury-photo workflow. The focused suite creates a synthetic patient named `test` in the emulator only; it does not create a production patient. Use `npm test` for the broader legacy suite. The legacy full-suite command may hit the Firestore Emulator expression-evaluation limit; distinguish this known baseline issue from focused workflow results.
+Run `cd rules-tests && npm ci` and then `firebase emulators:exec --only firestore --project demo-wings-for-hope "cd rules-tests && npm run test:all"` to run every rules/workflow test file sequentially in the Firestore Emulator. Use `npm run test:focused` for the focused role, task-completion, service/timeline, cost, receipt, and grouped injury-photo workflow. The focused suite creates a synthetic patient named `test` in the emulator only; it does not create a production patient. `npm test` runs the legacy rules suite only. The legacy suite may hit the Firestore Emulator expression-evaluation limit; distinguish this known baseline issue from focused workflow results.
 
 ## Run / deploy
 

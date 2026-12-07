@@ -165,6 +165,7 @@ service cloud.firestore {
       let taskPath = /databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId);
       return taskId is string && artifactId is string && artifactId.size() > 0
         && existsAfter(taskPath)
+        && getAfter(taskPath).data.get('status', '') == 'Completed'
         && getAfter(taskPath).data.get('completionConfirmed', false) == true
         && getAfter(taskPath).data.get(artifactType == 'service' ? 'completionServiceId' : 'completionTimelineId', '') == artifactId;
     }

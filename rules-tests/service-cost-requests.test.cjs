@@ -23,6 +23,12 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /saved\.uid!==state\.user\.uid/, 'a different account must start at the Patients home page');
   assert.match(html, /data-success-service-cost/, 'Cost view must expose the Success action');
   assert.match(html, /data-fail-service-cost/, 'Cost view must expose the Failed action');
+  assert.match(html, /const names=\['attachments','tasks','interactions','timeline','services','costs','protonLinks'\]/, 'patient deletion should remove Proton links with other patient subcollections');
+  assert.match(html, /data-delete-cost[\s\S]*costStatus='service_request_open'[\s\S]*batch\.update\(taskRef/, 'deleting a task-linked Cost should reconcile the task cost status atomically');
+  assert.match(html, /taskLoadError[\s\S]*failedPatientIds[\s\S]*retryTaskLoad/, 'partial task-load failures should be visible and retryable');
+  assert.match(html, /role="dialog" aria-modal="true" aria-labelledby="modalTitle"/, 'modal should be exposed to assistive technology');
+  assert.ok(['Escape', 'keydown', 'modalReturnFocus', '.focus()'].every(fragment => html.includes(fragment)), 'modal should support Escape, keyboard focus management, and focus restoration');
+  assert.match(html, /id="email"[^>]*aria-label="Work email"/, 'sign-in fields should expose accessible names');
   assert.doesNotMatch(html, /Current payment attachment|viewCurrentCostEvidence|downloadCurrentCostEvidence/, 'Cost edit form must not render a duplicate current-attachment preview');
   assert.match(html, /const costRows=costs\.map[\s\S]*data-view-file.*View receipt/, 'existing Cost receipts must remain viewable from the Costs tab');
   const successHandler = html.match(/async function completeServiceCostSuccess\(pid,request\)\{([\s\S]*?)\nasync function closeServiceCostFailed/);

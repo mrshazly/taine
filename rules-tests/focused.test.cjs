@@ -216,6 +216,14 @@ const {
     await assertFails(getDoc(doc(inactive, 'patients/test-patient')));
 
     const staff = env.authenticatedContext('staff-1', { email: 'staff@example.com', email_verified: true, permissions: { viewPatients: true } }).firestore();
+    const invalidCompletion = writeBatch(staff), incompleteTask = doc(staff, 'patients/test-patient/tasks/t2');
+    const prematureService = doc(collection(staff, 'patients/test-patient/services'));
+    const prematureTimeline = doc(collection(staff, 'patients/test-patient/timeline'));
+    invalidCompletion.update(incompleteTask, { completionConfirmed: true, completionServiceId: prematureService.id, completionTimelineId: prematureTimeline.id, updatedAt: serverTimestamp(), updatedBy: 'staff-1' });
+    invalidCompletion.set(prematureService, { name: 'Premature service', taskId: 't2', createdAt: serverTimestamp(), createdBy: 'staff-1' });
+    invalidCompletion.set(prematureTimeline, { title: 'Premature completion', taskId: 't2', createdAt: serverTimestamp(), createdBy: 'staff-1' });
+    await assertFails(invalidCompletion.commit());
+    console.log('PASS: assigned staff cannot create completion artifacts while the task remains incomplete');
     const batch = writeBatch(staff);
     const task = doc(staff, 'patients/test-patient/tasks/t1');
     const service = doc(collection(staff, 'patients/test-patient/services'));
