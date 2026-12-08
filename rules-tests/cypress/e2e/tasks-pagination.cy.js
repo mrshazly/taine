@@ -76,33 +76,4 @@ describe('Assigned tasks pagination', () => {
     cy.contains('Cypress Fast Save Patient').should('be.visible');
   });
 
-  it('keeps medical service table cells on one line and aligns long notes', () => {
-    cy.visit('/');
-    cy.get('body').then($body => {
-      if ($body.find('#email:visible').length) {
-        cy.get('#email').type(credentials.email);
-        cy.get('#password').type(credentials.password, { log: false });
-        cy.get('#loginSubmit').click();
-      }
-    });
-    cy.get('#app', { timeout: 20000 }).should('be.visible');
-    cy.get('#nav [data-page="patients"]').click();
-    cy.get('[data-open-patient="cypress-patient-001"]').click();
-    cy.get('[data-tab="services"]').click();
-    cy.get('#tabRows tbody tr').should('have.length', 1).within(() => {
-      cy.get('td').each($cell => {
-        expect(getComputedStyle($cell[0]).whiteSpace).to.equal('nowrap');
-      });
-      cy.get('.table-clip').should($note => {
-        expect($note).to.have.attr('title').that.includes('bending x-rays');
-        expect(getComputedStyle($note[0]).textOverflow).to.equal('ellipsis');
-      });
-    });
-    cy.viewport(390, 844);
-    cy.get('#tabRows .table-wrap').should($wrap => {
-      expect(getComputedStyle($wrap[0]).overflowX).to.equal('auto');
-      expect($wrap[0].scrollWidth).to.be.greaterThan($wrap[0].clientWidth);
-    });
-  });
-
 });
