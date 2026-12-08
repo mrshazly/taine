@@ -319,6 +319,70 @@ service cloud.firestore {
         && resource.data.get('email', '').lower() != 'captintito22@gmail.com';
     }
 
+    function auditTargetPath(recordType, patientId, recordId) {
+      return recordType == 'patient'
+        ? /databases/$(database)/documents/patients/$(recordId)
+        : /databases/$(database)/documents/patients/$(patientId)/$(recordType == 'task' ? 'tasks' : recordType == 'interaction' ? 'interactions' : recordType == 'timeline' ? 'timeline' : recordType == 'service' ? 'services' : recordType == 'cost' ? 'costs' : recordType == 'attachment' ? 'attachments' : 'protonLinks')/$(recordId);
+    }
+
+    function auditCollectionName(recordType) {
+      return recordType == 'task' ? 'tasks'
+        : recordType == 'interaction' ? 'interactions'
+        : recordType == 'timeline' ? 'timeline'
+        : recordType == 'service' ? 'services'
+        : recordType == 'cost' ? 'costs'
+        : recordType == 'attachment' ? 'attachments' : 'protonLinks';
+    }
+
+    function auditRecordPath(recordType, patientId, recordId) {
+      return recordType == 'patient' ? 'patients/' + recordId
+        : 'patients/' + patientId + '/' + auditCollectionName(recordType) + '/' + recordId;
+    }
+
+    function auditMatchesWrite(data) {
+      let target = auditTargetPath(data.recordType, data.patientId, data.recordId);
+      return (data.action == 'CREATE' && !exists(target) && existsAfter(target))
+        || (data.action == 'UPDATE' && exists(target) && existsAfter(target)
+          && get(target).data.diff(getAfter(target).data).affectedKeys().size() > 0)
+        || (data.action == 'DELETE' && exists(target) && !existsAfter(target));
+    }
+
+    match /recordLogs/{logId} {
+      allow get, list: if canViewPatients() && canManagePatientTabRecords();
+      allow create: if signedIn()
+        && request.auth.token.get('email_verified', false) == true
+        && !appAccessRevoked(request.auth.uid)
+        && auditMatchesWrite(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'patientId', 'recordType', 'recordId', 'recordPath', 'action', 'changedFields',
+          'actorUid', 'actorName', 'actorEmail', 'createdAt', 'taskId'
+        ])
+        && request.resource.data.keys().hasAll([
+          'patientId', 'recordType', 'recordId', 'recordPath', 'action', 'changedFields',
+          'actorUid', 'actorName', 'actorEmail', 'createdAt'
+        ])
+        && request.resource.data.get('patientId', '') is string
+        && request.resource.data.get('patientId', '').size() > 0
+        && request.resource.data.get('recordType', '') in [
+          'patient', 'task', 'interaction', 'timeline', 'service', 'cost', 'attachment', 'protonLink'
+        ]
+        && request.resource.data.get('recordId', '') is string
+        && request.resource.data.get('recordId', '').size() > 0
+        && request.resource.data.get('recordPath', '') is string
+        && request.resource.data.get('recordPath', '').size() <= 500
+        && request.resource.data.recordPath == auditRecordPath(request.resource.data.recordType, request.resource.data.patientId, request.resource.data.recordId)
+        && request.resource.data.get('action', '') in ['CREATE', 'UPDATE', 'DELETE']
+        && request.resource.data.get('changedFields', []) is list
+        && request.resource.data.get('changedFields', []).size() <= 40
+        && request.resource.data.get('actorUid', '') == request.auth.uid
+        && request.resource.data.get('actorName', '') is string
+        && request.resource.data.get('actorEmail', '') is string
+        && request.resource.data.get('actorEmail', '').lower() == request.auth.token.get('email', '').lower()
+        && request.resource.data.get('createdAt', null) == request.time
+        && (!('taskId' in request.resource.data) || request.resource.data.taskId is string);
+      allow update, delete: if false;
+    }
+
     match /patients/{patientId} {
       allow get, list: if canViewPatients();
       allow create: if canAddPatients();

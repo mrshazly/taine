@@ -76,4 +76,60 @@ describe('Assigned tasks pagination', () => {
     cy.contains('Cypress Fast Save Patient').should('be.visible');
   });
 
+
+  it('returns to Patients from any page by clicking the brand logo', () => {
+    cy.visit('/');
+    cy.get('body').then($body => {
+      if ($body.find('#email:visible').length) {
+        cy.get('#email').type(credentials.email);
+        cy.get('#password').type(credentials.password, { log: false });
+        cy.get('#loginSubmit').click();
+      }
+    });
+    cy.get('#app', { timeout: 20000 }).should('be.visible');
+    cy.get('#nav [data-page=\"doctors\"]').click();
+    cy.contains('h1', 'Medical Directory').should('be.visible');
+    cy.get('[data-home-nav]').first().click();
+    cy.contains('h1', 'Patients').should('be.visible');
+  });
+
+  it('adds, displays, and keeps multiple files attached to one Cost record', () => {
+    cy.visit('/');
+    cy.get('body').then($body => {
+      if ($body.find('#email:visible').length) {
+        cy.get('#email').type(credentials.email);
+        cy.get('#password').type(credentials.password, { log: false });
+        cy.get('#loginSubmit').click();
+      }
+    });
+    cy.get('#app', { timeout: 20000 }).should('be.visible');
+    cy.get('[data-open-patient]').first().click();
+    cy.get('[data-tab=\"costs\"]').click();
+    cy.get('#addCost').click();
+    cy.get('[name=description]').type('Multiple receipt test');
+    cy.get('[name=purpose]').type('Cypress UI attachment verification');
+    cy.get('[name=amount]').type('125');
+    cy.get('[name=date]').clear().type('2026-12-08');
+    cy.get('[name=evidenceFiles]').selectFile([
+      { contents: Cypress.Buffer.from('invoice sample'), fileName: 'invoice.pdf', mimeType: 'application/pdf' },
+      { contents: Cypress.Buffer.from('transfer image'), fileName: 'transfer.png', mimeType: 'image/png' },
+    ], { force: true });
+    cy.get('#costEvidenceList .cost-evidence-item').should('have.length', 2);
+    cy.get('#costEvidenceList select').first().select('Invoice');
+    cy.get('#costEvidenceList select').last().select('Bank transfer');
+    cy.get('#modalForm button.primary').click();
+    cy.get('#modalForm').should('not.exist');
+    cy.contains('Multiple receipt test').parents('tr').within(() => {
+      cy.get('details.cost-evidence summary').should('contain.text', '2 files').click();
+      cy.contains('invoice.pdf').should('be.visible');
+      cy.contains('transfer.png').should('be.visible');
+      cy.get('[data-view-file]').should('have.length', 2);
+      cy.get('[data-download-file]').should('have.length', 2);
+    });
+    cy.get('[data-tab=\"activity\"]').click();
+    cy.contains('Record activity').should('be.visible');
+    cy.contains('Cost').should('be.visible');
+    cy.contains('Attachment').should('be.visible');
+  });
+
 });

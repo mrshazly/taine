@@ -32,10 +32,15 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.ok(['Escape', 'keydown', 'modalReturnFocus', '.focus()'].every(fragment => html.includes(fragment)), 'modal should support Escape, keyboard focus management, and focus restoration');
   assert.match(html, /id="email"[^>]*aria-label="Work email"/, 'sign-in fields should expose accessible names');
   assert.doesNotMatch(html, /Current payment attachment|viewCurrentCostEvidence|downloadCurrentCostEvidence/, 'Cost edit form must not render a duplicate current-attachment preview');
-  assert.match(html, /const costRows=costs\.map[\s\S]*data-view-file.*View receipt/, 'existing Cost receipts must remain viewable from the Costs tab');
+  assert.match(html, /const costRows=costs\.map[\s\S]*costEvidenceSummary\(x\)/, 'all Cost evidence files must remain viewable from the Costs tab');
+  assert.match(html, /function costEvidenceEntries[\s\S]*evidenceAttachments[\s\S]*attachmentId/, 'cost attachments must support multiple new files and preserve legacy attachmentId records');
+  assert.match(html, /function costEvidencePickerMarkup[\s\S]*name=\"evidenceFiles\"[\s\S]*multiple/, 'Cost forms must provide a multiple-file picker');
+  assert.match(html, /recordType:'cost',[\s\S]*action:'CREATE'/, 'Cost changes must append audit metadata');
+  assert.match(html, /function appendRecordAudit[\s\S]*changedFields[\s\S]*recordLogs/, 'audit logs must record actor/action/changed field names without clinical values');
+  assert.match(html, /data-home-nav[\s\S]*nav\('patients'\)/, 'application logo/home control must navigate to Patients');
   assert.match(html, /textArea\('purpose','Purpose of cost \/ details',values\.purpose\|\|''/ , 'cost form should provide an editable purpose/details field');
   assert.match(html, /costData=\{description:o\.description\.trim\(\),purpose:o\.purpose\.trim\(\)/, 'cost purpose must be saved with normal cost records');
-  assert.match(html, /batch\.update\(costRef,\{description:o\.description\.trim\(\),purpose:o\.purpose\.trim\(\)/, 'cost purpose must be saved when closing a service Cost request');
+  assert.match(html, /batch\.update\(costRef,costData\)/, 'cost purpose must be saved when closing a service Cost request');
   assert.match(html, /heads=\['Description','Purpose \/ details','Amount \/ state'/, 'Costs tab should include the purpose column');
   assert.match(html, /spellcheck="true" lang="en" autocorrect="on"/, 'English text inputs should support browser-native spellcheck and autocorrection');
   assert.match(html, /function bindForm\(onSubmit,options=\{\}\)[\s\S]*if\(submitting\)return[\s\S]*submit\.disabled=true/, 'standard forms should reject repeated submissions and disable Save while processing');
