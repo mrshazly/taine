@@ -80,6 +80,21 @@ const {
       permissions: { viewPatients: true },
     }).firestore();
     await assertSucceeds(getDoc(doc(staffDb, 'patients/p1')));
+    const auditRef = doc(staffDb, 'recordLogs/audit-staff-test');
+    const auditBatch = writeBatch(staffDb);
+    auditBatch.update(doc(staffDb, 'patients/p1/tasks/t1'), {
+      status: 'Contacting', updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    });
+    auditBatch.set(auditRef, {
+      patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
+      action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
+      actorName: 'Staff One', actorEmail: 'staff@example.com', createdAt: serverTimestamp(), taskId: 't1',
+    });
+    await assertSucceeds(auditBatch.commit());
+    await assertFails(updateDoc(auditRef, { action: 'DELETE' }));
+    await assertFails(deleteDoc(auditRef));
+    await assertFails(getDoc(doc(staffDb, 'recordLogs/audit-hidden')));
+
     await assertSucceeds(getDocs(collection(staffDb, 'teamDirectory')));
     await assertSucceeds(getDoc(doc(staffDb, 'patients/p1/tasks/t1')));
     await assertSucceeds(getDoc(doc(staffDb, 'appData/sharedPatients')));
@@ -134,6 +149,17 @@ const {
     const bootstrapDb = testEnv.authenticatedContext('primary-admin', {
       email: 'captintito22@gmail.com', email_verified: true,
     }).firestore();
+    await assertSucceeds(getDoc(doc(bootstrapDb, 'recordLogs/audit-staff-test')));
+    await assertFails(setDoc(doc(staffDb, 'recordLogs/audit-no-change'), {
+      patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
+      action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
+      actorName: 'Staff One', actorEmail: 'staff@example.com', createdAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(staffDb, 'recordLogs/audit-wrong-actor'), {
+      patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
+      action: 'UPDATE', changedFields: ['status'], actorUid: 'another-user',
+      actorName: 'Other', actorEmail: 'other@example.com', createdAt: serverTimestamp(),
+    }));
     await assertSucceeds(setDoc(doc(bootstrapDb, 'userAccess/staff-2'), {
       email: 'staff2@example.com', role: 'manager', active: true,
       permissions: { viewPatients: true }, name: 'Staff Two', phone: '',
