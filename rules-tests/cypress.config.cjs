@@ -45,6 +45,11 @@ module.exports = defineConfig({
                 patientName: 'Cypress Pagination Patient 002', patientCode: '26002', status: 'Active',
                 createdAt: now, updatedAt: now,
               });
+              await setDoc(doc(db, 'patients/cypress-patient-001/services/layout-service'), {
+                name: 'Imaging', date: '2026-12-06', centerName: 'Masr Radiology Center',
+                outcome: 'done', notes: 'Full spine MRI and a regular x-ray long film of the spine, AP and lateral view with bending x-rays.',
+                reportUploadedToProtonDrive: true, createdAt: now, updatedAt: now, createdBy: account.uid,
+              });
               const dueAt = Timestamp.fromDate(new Date('2026-12-20T12:00:00.000Z'));
               for (let i = 1; i <= 55; i++) {
                 const id = `task-${String(i).padStart(3, '0')}`;

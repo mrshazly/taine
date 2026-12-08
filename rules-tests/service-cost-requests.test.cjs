@@ -28,6 +28,10 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /taskPageSize:50[\s\S]*query=sub\(patient\.id,'tasks'\)[\s\S]*\.limit\(Math\.max\(1,remaining\+1\)\)[\s\S]*startAfter\(taskCursor\)/, 'task lists should fetch bounded, patient-scoped cursor pages rather than the full collection');
   assert.ok(['prevTaskPage', 'nextTaskPage', 'taskPageStatus'].every(fragment => html.includes(fragment)), 'task list should expose accessible previous/next pagination controls');
   assert.match(html, /const localEmulatorHost=location\.hostname==='localhost'\|\|location\.hostname==='127\.0\.0\.1'[\s\S]*if\(localEmulatorHost\)\{auth\.useEmulator[\s\S]*db\.useEmulator/, 'Firebase emulators should be used only on loopback hosts for browser tests');
+  assert.match(html, /\.table-wrap\{overflow:auto\}[\s\S]*td\{[^}]*white-space:nowrap\}/, 'tables should scroll horizontally when needed while keeping cell text on one line');
+  assert.match(html, /\.table-wrap td \.sub\{display:inline-block/, 'secondary table labels should align on the same line as the main value');
+  assert.match(html, /\.table-clip\{[^}]*text-overflow:ellipsis/, 'long table notes should stay compact while retaining their full text in a tooltip');
+  assert.match(html, /details=`\$\{x\.notes\|\|'—'\} · Report uploaded to Proton Drive:/, 'medical-service notes and Drive status should render as a single compact line');
   assert.match(html, /role="dialog" aria-modal="true" aria-labelledby="modalTitle"/, 'modal should be exposed to assistive technology');
   assert.ok(['Escape', 'keydown', 'modalReturnFocus', '.focus()'].every(fragment => html.includes(fragment)), 'modal should support Escape, keyboard focus management, and focus restoration');
   assert.match(html, /id="email"[^>]*aria-label="Work email"/, 'sign-in fields should expose accessible names');
