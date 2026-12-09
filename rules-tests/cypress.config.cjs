@@ -55,6 +55,14 @@ module.exports = defineConfig({
                   dueAt, createdAt: now, updatedAt: now, createdBy: account.uid,
                 });
               }
+              for (const [id, uploaded] of [['drive-status-yes', true], ['drive-status-no', false]]) {
+                await setDoc(doc(db, 'patients/cypress-patient-001/costs/' + id), {
+                  description: `Drive Status Test ${uploaded ? 'Yes' : 'No'}`, purpose: 'Cypress Drive Status filter fixture',
+                  amount: 0, currency: 'EGP', date: '2026-12-09', evidenceType: '', attachmentId: null,
+                  evidenceAttachments: [], requestType: 'medical_service', requestStatus: 'success',
+                  reportUploadedToProtonDrive: uploaded, receiptStatus: 'optional', createdAt: now, updatedAt: now,
+                });
+              }
             });
           } finally {
             await env.cleanup();

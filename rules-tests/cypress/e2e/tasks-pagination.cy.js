@@ -132,4 +132,41 @@ describe('Assigned tasks pagination', () => {
     cy.contains('Attachment').should('be.visible');
   });
 
+  it('separates receipt, Drive Status, request status, and actions with a working Drive Status filter', () => {
+    cy.visit('/');
+    cy.get('body').then($body => {
+      if ($body.find('#email:visible').length) {
+        cy.get('#email').type(credentials.email);
+        cy.get('#password').type(credentials.password, { log: false });
+        cy.get('#loginSubmit').click();
+      }
+    });
+    cy.get('#app', { timeout: 20000 }).should('be.visible');
+    cy.get('[data-open-patient="cypress-patient-001"]').click();
+    cy.get('[data-tab="costs"]').click();
+    cy.get('#costDriveFilter').should('have.value', 'all');
+    cy.get('#tabRows thead th').then($headers => {
+      const labels = [...$headers].map(header => header.innerText.trim().toLowerCase());
+      expect(labels).to.include.members(['payment receipt', 'drive status', 'request status', 'actions']);
+      expect(labels.indexOf('payment receipt')).to.be.lessThan(labels.indexOf('drive status'));
+      expect(labels.indexOf('drive status')).to.be.lessThan(labels.indexOf('request status'));
+      expect(labels.indexOf('request status')).to.be.lessThan(labels.indexOf('actions'));
+    });
+    cy.contains('#tabRows tbody tr', 'Drive Status Test Yes').within(() => {
+      cy.get('td').eq(5).should('not.contain.text', 'Report uploaded to Proton Drive');
+      cy.get('td').eq(6).find('.drive-status.yes').should('contain.text', 'Yes');
+      cy.get('td').eq(7).should('contain.text', 'Success');
+      cy.get('[data-edit-cost]').should('have.attr', 'title', 'Edit cost record');
+      cy.get('[data-delete-cost]').should('have.attr', 'title', 'Delete cost record');
+    });
+    cy.get('#costDriveFilter').select('yes');
+    cy.get('#tabRows tbody tr').should('have.length', 1).and('contain.text', 'Drive Status Test Yes').and('not.contain.text', 'Drive Status Test No');
+    cy.get('#tabRows .drive-status.yes').should('be.visible');
+    cy.get('#costDriveFilter').select('no');
+    cy.get('#tabRows tbody tr').should('have.length', 1).and('contain.text', 'Drive Status Test No').and('not.contain.text', 'Drive Status Test Yes');
+    cy.get('#tabRows .drive-status.no').should('be.visible');
+    cy.get('#costDriveFilter').select('all');
+    cy.get('#tabRows tbody tr').should('have.length.at.least', 2);
+  });
+
 });
