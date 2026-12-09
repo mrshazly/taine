@@ -42,6 +42,9 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /costData=\{description:o\.description\.trim\(\),purpose:o\.purpose\.trim\(\)/, 'cost purpose must be saved with normal cost records');
   assert.match(html, /batch\.update\(costRef,costData\)/, 'cost purpose must be saved when closing a service Cost request');
   assert.match(html, /heads=\['Description','Purpose \/ details','Amount \/ state'/, 'Costs tab should include the purpose column');
+  assert.match(html, /'Payment receipt','Drive Status','Request Status','Actions'/, 'Costs tab should keep receipt, Drive Status, request status, and actions in separate columns');
+  assert.match(html, /id=\"costDriveFilter\"[\s\S]*value=\"yes\"[\s\S]*value=\"no\"/, 'Costs tab should offer All/Yes/No Drive Status filters');
+  assert.match(html, /drive-status yes[\s\S]*drive-status no[\s\S]*title=\"Edit cost record\"[\s\S]*title=\"Delete cost record\"/, 'Drive statuses should be color-coded and cost actions should expose descriptive tooltips');
   assert.match(html, /spellcheck="true" lang="en" autocorrect="on"/, 'English text inputs should support browser-native spellcheck and autocorrection');
   assert.match(html, /function bindForm\(onSubmit,options=\{\}\)[\s\S]*if\(submitting\)return[\s\S]*submit\.disabled=true/, 'standard forms should reject repeated submissions and disable Save while processing');
   assert.match(html, /A matching patient already exists/, 'new patient creation should block matching identity records');
