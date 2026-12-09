@@ -156,6 +156,15 @@ describe('Assigned tasks pagination', () => {
       cy.get('td').eq(5).should('not.contain.text', 'Report uploaded to Proton Drive');
       cy.get('td').eq(6).find('.drive-status.yes').should('contain.text', 'Yes');
       cy.get('td').eq(7).should('contain.text', 'Success');
+      cy.get('.drive-status.yes').then($driveStatus => {
+        const driveStyle = getComputedStyle($driveStatus[0]);
+        cy.get('.pill').then($greenStatus => {
+          const greenStyle = getComputedStyle($greenStatus[0]);
+          ['backgroundColor', 'color', 'borderRadius', 'padding', 'fontSize', 'fontWeight'].forEach(property => {
+            expect(greenStyle[property], `matching ${property}`).to.equal(driveStyle[property]);
+          });
+        });
+      });
       cy.get('[data-edit-cost]').should('have.attr', 'title', 'Edit cost record');
       cy.get('[data-delete-cost]').should('have.attr', 'title', 'Delete cost record');
     });
