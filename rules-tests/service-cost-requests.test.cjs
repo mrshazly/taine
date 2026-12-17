@@ -49,6 +49,9 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /dateTime\(item\.createdAt\)[\s\S]*record-log-action/, 'activity log rows should display precise event times');
   assert.match(html, /textArea\('phoneNumbers','Phone numbers \(one per line\)'[\s\S]*phones=normalizePhoneNumbers/, 'patient and directory forms should support multiple phone numbers');
   assert.match(html, /input\('mapUrl','Google Maps link \(optional\)'[\s\S]*if\(mapUrl&&!isGoogleMapsUrl\(mapUrl\)\)/, 'Google Maps links should be optional and validated when supplied');
+  assert.match(html, /function enableNativeSpellcheck\(root\)[\s\S]*field\.spellcheck=true[\s\S]*field\.setAttribute\('lang','en'\)/, 'spellcheck helper should enable English browser spellcheck on free-text controls');
+  assert.match(html, /function modal\(title,body\)[\s\S]*enableNativeSpellcheck\(el\('modalBody'\)\)/, 'newly rendered forms should receive English browser spellcheck');
+  assert.match(html, /function render\(\)[\s\S]*enableNativeSpellcheck\(root\)/, 'rendered pages should receive English browser spellcheck');
   assert.match(html, /unifiedGreenStatusBadgeStyles[\s\S]*\.pill:not\(\.warn\):not\(\.red\),\.drive-status\.yes\{[\s\S]*border-radius:999px[\s\S]*line-height:1\.2/, 'green status pills should share the same compact rounded shape while warning and error pills remain excluded');
   assert.match(html, /\.pill:not\(\.warn\):not\(\.red\),\.drive-status\.yes\{[^}]*background:#e8f6ed;color:#258347/, 'green statuses should use the same light-theme colors as Drive Status Yes');
   assert.match(html, /:root\[data-theme=\"dark\"\] \.pill:not\(\.warn\):not\(\.red\),:root\[data-theme=\"dark\"\] \.drive-status\.yes\{background:#173e2b;color:#8ae2a7/, 'green statuses should use the high-contrast Drive Status Yes colors in dark mode');

@@ -19,7 +19,13 @@ describe('Patient update timestamp and activity log', () => {
       cy.get('#nav [data-page="patients"]').click();
       cy.get(`[data-open-patient="${patientId}"]`).click();
       cy.get('#editPatient').click();
-      cy.get('#modalForm [name="patientName"]').should('have.value', before.patientName);
+      cy.get('#modalForm [name="patientName"]')
+        .should('have.value', before.patientName)
+        .and('have.attr', 'spellcheck', 'true')
+        .and('have.attr', 'lang', 'en');
+      cy.get('#modalForm [name="treatmentNotes"]')
+        .should('have.prop', 'spellcheck', true)
+        .and('have.attr', 'lang', 'en');
       cy.get('#modalForm [name="injuryType"]').clear().type('Updated test injury');
       cy.get('#modalForm button.primary').click();
       cy.get('#toast').should('contain.text', 'Saved successfully');
