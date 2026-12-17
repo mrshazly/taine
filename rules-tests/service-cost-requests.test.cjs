@@ -42,7 +42,13 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /costData=\{description:o\.description\.trim\(\),purpose:o\.purpose\.trim\(\)/, 'cost purpose must be saved with normal cost records');
   assert.match(html, /batch\.update\(costRef,costData\)/, 'cost purpose must be saved when closing a service Cost request');
   assert.match(html, /heads=\['Description','Purpose \/ details','Amount \/ state'/, 'Costs tab should include the purpose column');
-  assert.match(html, /'Payment receipt','Drive Status','Request Status','Actions'/, 'Costs tab should keep receipt, Drive Status, request status, and actions in separate columns');
+  assert.match(html, /'Payment receipt \/ Drive status','Request status \/ Actions'/, 'Costs tab should group receipt with Drive status and request status with actions into distinct columns');
+  assert.match(html, /cost-paired-cell[\s\S]*cost-paired-item[\s\S]*border:1px solid var\(--line\)/, 'the two grouped cost columns should have independently styled sections');
+  assert.match(html, /method:'update',data:\{\.\.\.data\},recordData:data/, 'patient edits must update rather than replace the existing patient document');
+  assert.match(html, /dateTime\(p\.updatedAt\|\|p\.createdAt\)/, 'the patient directory should display the actual latest update timestamp');
+  assert.match(html, /dateTime\(item\.createdAt\)[\s\S]*record-log-action/, 'activity log rows should display precise event times');
+  assert.match(html, /textArea\('phoneNumbers','Phone numbers \(one per line\)'[\s\S]*phones=normalizePhoneNumbers/, 'patient and directory forms should support multiple phone numbers');
+  assert.match(html, /input\('mapUrl','Google Maps link \(optional\)'[\s\S]*if\(mapUrl&&!isGoogleMapsUrl\(mapUrl\)\)/, 'Google Maps links should be optional and validated when supplied');
   assert.match(html, /unifiedGreenStatusBadgeStyles[\s\S]*\.pill:not\(\.warn\):not\(\.red\),\.drive-status\.yes\{[\s\S]*border-radius:999px[\s\S]*line-height:1\.2/, 'green status pills should share the same compact rounded shape while warning and error pills remain excluded');
   assert.match(html, /\.pill:not\(\.warn\):not\(\.red\),\.drive-status\.yes\{[^}]*background:#e8f6ed;color:#258347/, 'green statuses should use the same light-theme colors as Drive Status Yes');
   assert.match(html, /:root\[data-theme=\"dark\"\] \.pill:not\(\.warn\):not\(\.red\),:root\[data-theme=\"dark\"\] \.drive-status\.yes\{background:#173e2b;color:#8ae2a7/, 'green statuses should use the high-contrast Drive Status Yes colors in dark mode');
