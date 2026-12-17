@@ -37,9 +37,11 @@ module.exports = defineConfig({
                 email, role: 'manager', active: true,
                 permissions: { viewPatients: true, editPatients: true, manageTasks: true },
               });
+              const oldPatientTimestamp = Timestamp.fromDate(new Date('2026-01-15T12:00:00.000Z'));
               await setDoc(doc(db, 'patients/cypress-patient-001'), {
-                patientName: 'Cypress Pagination Patient 001', patientCode: '26001', phone: '+1-555-0100', status: 'Active',
-                createdAt: now, updatedAt: now,
+                patientName: 'Cypress Test Patient Alpha', patientCode: '26001', phone: '+1-555-0100', status: 'Active',
+                injuryType: 'Original test injury', legacyReference: 'keep-this-field',
+                createdAt: oldPatientTimestamp, updatedAt: oldPatientTimestamp,
               });
               await setDoc(doc(db, 'patients/cypress-patient-002'), {
                 patientName: 'Cypress Pagination Patient 002', patientCode: '26002', status: 'Active',
@@ -68,6 +70,16 @@ module.exports = defineConfig({
             await env.cleanup();
           }
           return { email, password };
+        },
+        async readE2EPatient({ id }) {
+          const snapshot = await admin.firestore(adminApp).doc(`patients/${id}`).get();
+          if (!snapshot.exists) return null;
+          const data = snapshot.data();
+          return {
+            patientName: data.patientName || '', phone: data.phone || '', status: data.status || '',
+            injuryType: data.injuryType || '', legacyReference: data.legacyReference || '',
+            updatedAt: data.updatedAt?.toDate?.().toISOString() || null,
+          };
         },
       });
     },
