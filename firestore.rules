@@ -48,7 +48,7 @@ service cloud.firestore {
     }
 
     function canManagePatientTabRecords() {
-      return isBootstrapAdmin() || isManager();
+      return isAdmin() || isManager();
     }
 
     function isVolunteer() {

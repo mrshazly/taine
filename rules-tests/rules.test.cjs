@@ -94,6 +94,7 @@ const {
     await assertFails(updateDoc(auditRef, { action: 'DELETE' }));
     await assertFails(deleteDoc(auditRef));
     await assertFails(getDoc(doc(staffDb, 'recordLogs/audit-hidden')));
+    await assertFails(getDocs(collection(staffDb, 'recordLogs')));
 
     await assertSucceeds(getDocs(collection(staffDb, 'teamDirectory')));
     await assertSucceeds(getDoc(doc(staffDb, 'patients/p1/tasks/t1')));
@@ -150,6 +151,15 @@ const {
       email: 'captintito22@gmail.com', email_verified: true,
     }).firestore();
     await assertSucceeds(getDoc(doc(bootstrapDb, 'recordLogs/audit-staff-test')));
+    await assertSucceeds(getDocs(collection(bootstrapDb, 'recordLogs')));
+    const auditManagerDb = testEnv.authenticatedContext('audit-manager', {
+      email: 'audit-manager@example.com', email_verified: true, role: 'manager',
+    }).firestore();
+    await assertSucceeds(getDocs(collection(auditManagerDb, 'recordLogs')));
+    const auditAdminDb = testEnv.authenticatedContext('audit-admin', {
+      email: 'audit-admin@example.com', email_verified: true, role: 'admin',
+    }).firestore();
+    await assertSucceeds(getDocs(collection(auditAdminDb, 'recordLogs')));
     await assertFails(setDoc(doc(staffDb, 'recordLogs/audit-no-change'), {
       patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
       action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
