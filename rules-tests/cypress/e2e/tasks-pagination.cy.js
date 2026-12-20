@@ -35,6 +35,49 @@ describe('Assigned tasks pagination', () => {
       expect(new Set(titles).size).to.equal(50);
     });
   });
+
+  it('combines task filters on the current page and keeps pagination available with zero matches', () => {
+    cy.visit('/');
+    cy.get('body').then($body => {
+      if ($body.find('#email:visible').length) {
+        cy.get('#email').type(credentials.email);
+        cy.get('#password').type(credentials.password, { log: false });
+        cy.get('#loginSubmit').click();
+      }
+    });
+    cy.get('#app', { timeout: 20000 }).should('be.visible');
+    cy.get('#nav [data-page="tasks"]').click();
+    cy.get('#taskSearch').type('Pagination Task 055');
+    cy.get('tbody tr').should('not.exist');
+    cy.contains('.active-filter-summary', '0 matches on page 1').should('be.visible');
+    cy.get('#nextTaskPage').should('be.enabled').click();
+    cy.get('tbody tr').should('have.length', 1).and('contain.text', 'Pagination Task 055');
+    cy.contains('.active-filter-summary', '1 matches on page 2').should('be.visible');
+    cy.get('#taskStatusFilter').select('Required');
+    cy.get('#taskAssigneeFilter').select('all');
+    cy.get('#clearTaskFilters').click();
+    cy.get('tbody tr').should('have.length', 5);
+  });
+
+  it('combines patient text and status filters and clears them without changing the total', () => {
+    cy.visit('/');
+    cy.get('body').then($body => {
+      if ($body.find('#email:visible').length) {
+        cy.get('#email').type(credentials.email);
+        cy.get('#password').type(credentials.password, { log: false });
+        cy.get('#loginSubmit').click();
+      }
+    });
+    cy.get('#app', { timeout: 20000 }).should('be.visible');
+    cy.get('#nav [data-page="patients"]').click();
+    cy.get('#patientSearch').type('Pagination Patient 001');
+    cy.get('#patientStatusFilter').select('Active');
+    cy.get('[data-open-patient]').should('have.length', 1).and('have.attr', 'data-open-patient', 'cypress-patient-001');
+    cy.contains('.active-filter-summary', '1 matching patients').should('be.visible');
+    cy.get('.grid.stats .stat').first().find('strong').should('have.text', '2');
+    cy.get('#clearPatientFilters').click();
+    cy.get('[data-open-patient]').should('have.length', 2);
+  });
   it('blocks a duplicate patient instead of creating another record', () => {
     cy.visit('/');
     cy.get('body').then($body => {
@@ -176,6 +219,35 @@ describe('Assigned tasks pagination', () => {
     cy.get('#tabRows .drive-status.no').should('be.visible');
     cy.get('#costDriveFilter').select('all');
     cy.get('#tabRows tbody tr').should('have.length.at.least', 2);
+    cy.get('#costSearch').type('Drive Status Test Yes');
+    cy.get('#costDriveFilter').select('yes');
+    cy.get('#costRequestFilter').select('success');
+    cy.get('#costDateFrom').type('2026-12-01');
+    cy.get('#costDateTo').type('2026-12-31');
+    cy.get('#tabRows tbody tr').should('have.length', 1).and('contain.text', 'Drive Status Test Yes');
+    cy.contains('.active-filter-summary', '1 matching costs').should('be.visible');
+    cy.get('#clearCostFilters').click();
+    cy.get('#costSearch').should('have.value', '');
+    cy.get('#tabRows tbody tr').should('have.length.at.least', 2);
+  });
+
+  it('stacks filter controls into a viewport-safe mobile layout', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('body').then($body => {
+      if ($body.find('#email:visible').length) {
+        cy.get('#email').type(credentials.email);
+        cy.get('#password').type(credentials.password, { log: false });
+        cy.get('#loginSubmit').click();
+      }
+    });
+    cy.get('#app', { timeout: 20000 }).should('be.visible');
+    cy.get('#nav [data-page="patients"]').click();
+    cy.get('.filter-toolbar').should('have.css', 'display', 'grid');
+    cy.get('#patientSearch').should('be.visible').then($input => {
+      expect($input[0].getBoundingClientRect().right).to.be.at.most(390);
+    });
+    cy.get('#patientStatusFilter').should('be.visible');
   });
 
 });
