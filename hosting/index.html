@@ -191,8 +191,12 @@ td .btn{min-height:34px}
 <style id="luxuryTopNavigationFix">
 /* Luxury top navigation: keep the workspace tabs visible in the header row. */
 .sidebar{position:relative!important;z-index:20!important;overflow:visible!important;min-width:0!important}
+.sidebar .brand-home{width:auto!important;max-width:none!important;flex:0 0 auto!important}
+.sidebar>div:nth-child(2){display:block!important;position:relative!important;flex:1 1 auto!important;width:auto!important;min-width:0!important;max-width:none!important;overflow:visible!important}
 .sidebar>div:has(#nav){display:block!important;position:absolute!important;left:clamp(235px,18vw,340px)!important;right:24px!important;top:11px!important;height:50px!important;min-width:0!important;overflow:visible!important}
+.sidebar>div:nth-child(2){position:absolute!important;left:235px!important;right:24px!important;top:11px!important;height:50px!important}
 .sidebar>div:has(#nav) .nav-label{display:none!important}
+.sidebar>div:nth-child(2) .nav-label{display:none!important}
 .sidebar .nav{display:flex!important;visibility:visible!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;width:100%!important;height:50px!important;overflow:visible!important;padding:0!important}
 .sidebar .nav button{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;width:auto!important;min-width:112px!important;min-height:42px!important;height:42px!important;padding:9px 15px!important;border:1px solid transparent!important;border-radius:999px!important;background:transparent!important;color:#c7ddda!important;gap:8px!important;box-shadow:none!important;transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease!important}
 .sidebar .nav button:hover{background:#ffffff12!important;border-color:#ffffff1c!important;color:#fff!important;transform:translateY(-1px)!important}
@@ -202,11 +206,13 @@ td .btn{min-height:34px}
 .sidebar .nav .ico{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 20px!important;width:20px!important;height:20px!important;color:#8fd0c2!important}
 .sidebar .nav button.active .ico{color:#f0c76a!important}
 @media(max-width:960px) and (min-width:681px){.sidebar>div:has(#nav){left:92px!important;right:12px!important}.sidebar .nav button{min-width:92px!important;padding-inline:10px!important}.sidebar .nav button span:not(.ico){font-size:11px!important}}
+@media(max-width:960px) and (min-width:681px){.sidebar>div:nth-child(2){left:92px!important;right:12px!important}}
 @media(max-width:680px){
   .shell{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important}
   .sidebar{position:sticky!important;top:0!important;bottom:auto!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important;height:auto!important;min-height:0!important;padding:8px!important;overflow:visible!important}
   .sidebar .brand{display:flex!important;justify-content:flex-start!important}
   .sidebar>div:has(#nav){position:static!important;width:100%!important;height:44px!important}
+  .sidebar>div:nth-child(2){position:static!important;width:100%!important;height:44px!important}
   .sidebar .nav{height:44px!important;overflow-x:auto!important;justify-content:flex-start!important;scrollbar-width:none!important}
   .sidebar .nav::-webkit-scrollbar{display:none}
   .sidebar .nav button{min-width:max-content!important;height:38px!important;min-height:38px!important;padding:7px 12px!important}
