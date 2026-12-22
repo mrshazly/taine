@@ -188,7 +188,32 @@ td .btn{min-height:34px}
   .content{padding:18px 12px 82px}
 }
 </style>
-</head>
+<style id="luxuryTopNavigationFix">
+/* Luxury top navigation: keep the workspace tabs visible in the header row. */
+.sidebar{position:relative!important;z-index:20!important;overflow:visible!important;min-width:0!important}
+.sidebar>div:has(#nav){display:block!important;position:absolute!important;left:clamp(235px,18vw,340px)!important;right:24px!important;top:11px!important;height:50px!important;min-width:0!important;overflow:visible!important}
+.sidebar>div:has(#nav) .nav-label{display:none!important}
+.sidebar .nav{display:flex!important;visibility:visible!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;width:100%!important;height:50px!important;overflow:visible!important;padding:0!important}
+.sidebar .nav button{display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;width:auto!important;min-width:112px!important;min-height:42px!important;height:42px!important;padding:9px 15px!important;border:1px solid transparent!important;border-radius:999px!important;background:transparent!important;color:#c7ddda!important;gap:8px!important;box-shadow:none!important;transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease!important}
+.sidebar .nav button:hover{background:#ffffff12!important;border-color:#ffffff1c!important;color:#fff!important;transform:translateY(-1px)!important}
+.sidebar .nav button.active{background:linear-gradient(135deg,#2f6e6b,#225451)!important;border-color:#69bca533!important;color:#fff!important;box-shadow:0 8px 22px #06171955, inset 0 1px #ffffff18!important}
+.sidebar .nav button.active:after{content:"";position:absolute;left:22px;right:22px;bottom:-8px;height:2px;border-radius:9px;background:linear-gradient(90deg,transparent,#e6b85c,transparent)!important}
+.sidebar .nav button:disabled{opacity:.52!important;cursor:not-allowed!important;transform:none!important}
+.sidebar .nav .ico{display:inline-flex!important;align-items:center!important;justify-content:center!important;flex:0 0 20px!important;width:20px!important;height:20px!important;color:#8fd0c2!important}
+.sidebar .nav button.active .ico{color:#f0c76a!important}
+@media(max-width:960px) and (min-width:681px){.sidebar>div:has(#nav){left:92px!important;right:12px!important}.sidebar .nav button{min-width:92px!important;padding-inline:10px!important}.sidebar .nav button span:not(.ico){font-size:11px!important}}
+@media(max-width:680px){
+  .shell{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important}
+  .sidebar{position:sticky!important;top:0!important;bottom:auto!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important;height:auto!important;min-height:0!important;padding:8px!important;overflow:visible!important}
+  .sidebar .brand{display:flex!important;justify-content:flex-start!important}
+  .sidebar>div:has(#nav){position:static!important;width:100%!important;height:44px!important}
+  .sidebar .nav{height:44px!important;overflow-x:auto!important;justify-content:flex-start!important;scrollbar-width:none!important}
+  .sidebar .nav::-webkit-scrollbar{display:none}
+  .sidebar .nav button{min-width:max-content!important;height:38px!important;min-height:38px!important;padding:7px 12px!important}
+  .sidebar .nav button.active:after{display:none!important}
+  .topbar{position:sticky!important;top:0!important}
+}
+</style></head>
 <body>
 <div id="emailVerificationView" class="login-wrap hidden"><div class="login-card"><div class="login-logo has-image"><img src="/images/wings-for-hope-project-mark.png" alt="Wings for Hope Project"></div><h1>Verify your email</h1><p>Check your inbox for a verification link. Protected patient data stays unavailable until your email address is verified.</p><div id="emailVerificationError" class="alert hidden" role="status"></div><button type="button" class="btn primary" id="resendVerification">Resend verification email</button><button type="button" class="btn" id="checkVerification" style="margin-top:10px">I have verified my email</button><button type="button" class="btn" id="verificationSignOut" style="margin-top:10px">Sign out</button></div></div>
 <div id="passwordChangeView" class="login-wrap hidden"><div class="login-card"><div class="login-logo">WH</div><button type="button" class="btn small theme-toggle" data-theme-toggle aria-label="Switch theme" title="Switch theme">☼</button><h1>Set a new password</h1><p>Your administrator issued a temporary password. Choose a new password to continue.</p><div id="passwordError" class="alert hidden"></div><form id="passwordForm"><input id="newPassword" class="field" type="password" aria-label="New password (12+ characters)" placeholder="New password (12+ characters)" minlength="12" required><input id="confirmPassword" class="field" type="password" aria-label="Confirm new password" placeholder="Confirm new password" minlength="12" required><button class="btn primary">Update password</button></form><button id="passwordSignOut" class="btn" style="margin-top:12px">Sign out</button></div></div>
