@@ -89,8 +89,20 @@ const {
       patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
       action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
       actorName: 'Staff One', actorEmail: 'staff@example.com', createdAt: serverTimestamp(), taskId: 't1',
+      fieldChanges: [{ field: 'status', before: 'Required', after: 'Contacting' }],
     });
     await assertSucceeds(auditBatch.commit());
+    const oversizedAuditBatch = writeBatch(staffDb);
+    oversizedAuditBatch.update(doc(staffDb, 'patients/p1/tasks/t1'), {
+      status: 'Completed', updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    });
+    oversizedAuditBatch.set(doc(staffDb, 'recordLogs/audit-too-many-field-changes'), {
+      patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
+      action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
+      actorName: 'Staff One', actorEmail: 'staff@example.com', createdAt: serverTimestamp(), taskId: 't1',
+      fieldChanges: Array.from({ length: 41 }, (_, index) => ({ field: `field${index}`, before: null, after: 'value' })),
+    });
+    await assertFails(oversizedAuditBatch.commit());
     await assertFails(updateDoc(auditRef, { action: 'DELETE' }));
     await assertFails(deleteDoc(auditRef));
     await assertFails(getDoc(doc(staffDb, 'recordLogs/audit-hidden')));

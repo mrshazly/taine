@@ -347,7 +347,7 @@ service cloud.firestore {
         && !appAccessRevoked(request.auth.uid)
         && auditMatchesWrite(request.resource.data)
         && request.resource.data.keys().hasOnly([
-          'patientId', 'recordType', 'recordId', 'recordPath', 'action', 'changedFields',
+          'patientId', 'recordType', 'recordId', 'recordPath', 'action', 'changedFields', 'fieldChanges',
           'actorUid', 'actorName', 'actorEmail', 'createdAt', 'taskId'
         ])
         && request.resource.data.keys().hasAll([
@@ -367,6 +367,8 @@ service cloud.firestore {
         && request.resource.data.get('action', '') in ['CREATE', 'UPDATE', 'DELETE']
         && request.resource.data.get('changedFields', []) is list
         && request.resource.data.get('changedFields', []).size() <= 40
+        && (!('fieldChanges' in request.resource.data)
+          || (request.resource.data.fieldChanges is list && request.resource.data.fieldChanges.size() <= 40))
         && request.resource.data.get('actorUid', '') == request.auth.uid
         && request.resource.data.get('actorName', '') is string
         && request.resource.data.get('actorEmail', '') is string
