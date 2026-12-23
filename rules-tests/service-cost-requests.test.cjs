@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
+const { doc, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, serverTimestamp } = require('firebase/firestore');
 
 (async () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'hosting', 'index.html'), 'utf8');
@@ -18,7 +18,13 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
   assert.match(html, /\.patient-overview-grid\{grid-template-columns:minmax\(0,4fr\) minmax\(0,1fr\)/, 'overview should use a flexible 80/20 layout');
   assert.match(html, /patient-basic-info-grid.*auto-fit.*treatment-notes-summary/s, 'Basic Information boxes should fit available width and Treatment notes should adapt across columns');
   assert.match(html, /adaptiveContentBoxes.*auto-fit.*grid-auto-rows:max-content/s, 'cards and form grids throughout the app should size adaptively without equal-height empty boxes');
-  assert.match(html, /outcome:'inprogress',notes:o\.completionOutcome/, 'task-completed services begin In Progress and create their Cost request');
+  const completionHandler = html.match(/function completeTaskConfirmation\(pid,task\)\{([\s\S]*?)\n\nfunction timelineForm/);
+  assert.ok(completionHandler, 'follow-up completion handler should be present');
+  assert.doesNotMatch(completionHandler[1], /sub\(pid,'services'\)|sub\(pid,'costs'\)|serviceRef|costRef/, 'completing a follow-up must not create or update services or costs');
+  assert.match(html, /recordData:serviceData,taskId:record\?\.taskId\|\|null/, 'new medical service audit must safely accept a null record');
+  const serviceHandler = html.match(/async function serviceForm\(pid,record=null\)\{([\s\S]*?)\n\/\/ Closing a Cost request/);
+  assert.ok(serviceHandler, 'Medical Service form handler should be present');
+  assert.doesNotMatch(serviceHandler[1], /sub\(pid,'tasks'\)|taskForm|completionServiceId/, 'saving a medical service must not create or update a follow-up request');
   assert.match(html, /uid:state\.user\.uid,page:state\.page/, 'navigation state must be scoped to the signed-in account');
   assert.match(html, /saved\.uid!==state\.user\.uid/, 'a different account must start at the Patients home page');
   assert.match(html, /data-success-service-cost/, 'Cost view must expose the Success action');
@@ -103,31 +109,15 @@ const { doc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } = requi
       await assertSucceeds(batch.commit());
     }
 
-    const completion = writeBatch(manager);
-    completion.update(doc(manager, 'patients/p1/tasks/task-completion'), {
+    await assertSucceeds(updateDoc(doc(manager, 'patients/p1/tasks/task-completion'), {
       status: 'Completed', completionConfirmed: true, patientAttendance: 'confirmed',
-      completionOutcome: 'Treatment completed', completedAt: '2026-12-06',
-      completionServiceId: 'task-service', completionTimelineId: 'task-timeline',
-      costStatus: 'service_request_open', updatedAt: serverTimestamp(), updatedBy: 'manager',
-    });
-    completion.set(doc(manager, 'patients/p1/services/task-service'), {
-      name: 'Treatment visit', date: '2026-12-06', taskId: 'task-completion',
-      reportUploadedToProtonDrive: null, attachmentId: null, reportName: '',
-      createdAt: serverTimestamp(), createdBy: 'manager',
-    });
-    completion.set(doc(manager, 'patients/p1/timeline/task-timeline'), {
-      title: 'Task completed: Treatment visit', eventDate: '2026-12-06',
-      taskId: 'task-completion', createdAt: serverTimestamp(), createdBy: 'manager',
-    });
-    completion.set(doc(manager, 'patients/p1/costs/task-cost'), {
-      description: 'Medical service cost: Treatment visit', amount: 0, currency: 'EGP',
-      date: '2026-12-06', evidenceType: '', receiptStatus: 'not_required', attachmentId: null,
-      requestType: 'medical_service', requestStatus: 'open', serviceId: 'task-service',
-      serviceName: 'Treatment visit', taskId: 'task-completion', requestedReportAttachmentId: null,
-      reportAttachmentId: null, reportName: '', reportUploadedToProtonDrive: null,
-      createdAt: serverTimestamp(), createdBy: 'manager',
-    });
-    await assertSucceeds(completion.commit());
+      completionOutcome: 'Follow-up completed', completedAt: '2026-12-06',
+      updatedAt: serverTimestamp(), updatedBy: 'manager',
+    }));
+    assert.equal((await getDoc(doc(manager, 'patients/p1/services/task-service'))).exists(), false,
+      'completing a standalone follow-up must not create a Medical Service');
+    assert.equal((await getDoc(doc(manager, 'patients/p1/costs/task-cost'))).exists(), false,
+      'completing a standalone follow-up must not create a service Cost request');
 
     await createPair(volunteer, 'service-success', 'cost-success', 'Imaging');
     await assertFails(updateDoc(doc(volunteer, 'patients/p1/services/service-success'), { outcome: 'unauthorized' }));

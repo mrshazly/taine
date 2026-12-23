@@ -216,28 +216,21 @@ const {
     await assertFails(getDoc(doc(inactive, 'patients/test-patient')));
 
     const staff = env.authenticatedContext('staff-1', { email: 'staff@example.com', email_verified: true, permissions: { viewPatients: true } }).firestore();
-    const invalidCompletion = writeBatch(staff), incompleteTask = doc(staff, 'patients/test-patient/tasks/t2');
-    const prematureService = doc(collection(staff, 'patients/test-patient/services'));
-    const prematureTimeline = doc(collection(staff, 'patients/test-patient/timeline'));
-    invalidCompletion.update(incompleteTask, { completionConfirmed: true, completionServiceId: prematureService.id, completionTimelineId: prematureTimeline.id, updatedAt: serverTimestamp(), updatedBy: 'staff-1' });
-    invalidCompletion.set(prematureService, { name: 'Premature service', taskId: 't2', createdAt: serverTimestamp(), createdBy: 'staff-1' });
-    invalidCompletion.set(prematureTimeline, { title: 'Premature completion', taskId: 't2', createdAt: serverTimestamp(), createdBy: 'staff-1' });
-    await assertFails(invalidCompletion.commit());
-    console.log('PASS: assigned staff cannot create completion artifacts while the task remains incomplete');
-    const batch = writeBatch(staff);
-    const task = doc(staff, 'patients/test-patient/tasks/t1');
-    const service = doc(collection(staff, 'patients/test-patient/services'));
-    const timeline = doc(collection(staff, 'patients/test-patient/timeline'));
-    batch.update(task, {
-      status: 'Completed', completionConfirmed: true, patientAttendance: 'confirmed',
-      completionServiceId: service.id, completionTimelineId: timeline.id, costStatus: 'pending',
+    const incompleteTask = doc(staff, 'patients/test-patient/tasks/t2');
+    await assertFails(updateDoc(incompleteTask, {
+      status: 'Completed', completionConfirmed: false, patientAttendance: 'not-confirmed',
       updatedAt: serverTimestamp(), updatedBy: 'staff-1',
-    });
-    batch.set(service, { name: 'Clinic', date: '2026-12-04', taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1' });
-    batch.set(timeline, { title: 'Visit completed', eventDate: '2026-12-04', taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1' });
-    await assertSucceeds(batch.commit());
-    await assertFails(updateDoc(doc(staff, 'patients/test-patient/tasks/t2'), {
-      status: 'Completed', completionConfirmed: true, updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    }));
+    console.log('PASS: assigned staff cannot complete a follow-up without patient confirmation');
+    const task = doc(staff, 'patients/test-patient/tasks/t1');
+    await assertSucceeds(updateDoc(task, {
+      status: 'Completed', completionConfirmed: true, patientAttendance: 'confirmed',
+      completedAt: '2026-12-04', completionOutcome: 'Clinic visit completed',
+      updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    }));
+    console.log('PASS: assigned staff can complete a follow-up as a standalone task without service/timeline artifacts');
+    await assertFails(setDoc(doc(staff, 'patients/test-patient/services/task-linked-service'), {
+      name: 'Clinic', date: '2026-12-04', taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1',
     }));
     await assertSucceeds(setDoc(doc(staff, 'patients/test-patient/costs/task-cost'), {
       description: 'Clinic fee', amount: 300, currency: 'EGP', date: '2026-12-04',
@@ -250,17 +243,16 @@ const {
     await assertSucceeds(updateDoc(task, {
       costStatus: 'recorded', costReportedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'staff-1',
     }));
-    await assertFails(updateDoc(service, { name: 'Unauthorized edit' }));
-    await assertSucceeds(updateDoc(doc(primary, `patients/test-patient/services/${service.id}`), { name: 'Corrected by admin', updatedAt: serverTimestamp(), updatedBy: 'super-admin' }));
-    await assertSucceeds(deleteDoc(doc(primary, `patients/test-patient/timeline/${timeline.id}`)));
+    await assertFails(updateDoc(doc(staff, 'patients/test-patient/services/manual-service'), { name: 'Unauthorized edit' }));
+    console.log('PASS: follow-up task records can have their own costs and receipt attachments');
 
     console.log('PASS: Super Admin creates email-only app invite; verified matching-email user claims it; mismatched email and arbitrary role are denied');
     console.log('PASS: deleted member and retries with an existing revocation marker stay atomic; stale claims lose access until active email reinvitation');
     console.log('PASS: active members may request password resets; only the Super Admin can list or resolve requests');
     console.log('PASS: users with forced-password-change claims cannot access patient data or create care records');
     console.log('PASS: inactive userAccess profile blocks stale admin claims');
-    console.log('PASS: assigned staff completes task with matching service and timeline batch');
-    console.log('PASS: staff records task costs and receipts; direct completion without records is denied');
+    console.log('PASS: follow-up completion is independent of Medical Services');
+    console.log('PASS: staff can record task costs and receipts; task completion requires confirmation');
     console.log('PASS: managers can add task-free medical services and costs');
     console.log('PASS: synthetic patient “test” has multiple grouped injury-photo attachments');
     console.log('PASS: staff cannot edit records; Super Admin can edit and delete');

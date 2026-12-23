@@ -19,7 +19,7 @@ Patient email is optional, and the patient form and overview do not expose an em
 
 ## Task, service, and cost workflow
 
-An assigned staff member can complete a task only after confirming the patient's attendance/completion. Completion atomically creates a Medical Service and Case Timeline entry. The task then moves to cost reporting, where the assignee may record a cost and attach supporting evidence. Cost evidence choices are Invoice, Bank transfer, Wallet transfer, and Uber receipt; those files remain available through the cost record and are excluded from the general attachment list and ZIP. The Payment status form field and table column have been removed. Authorized managers may add services and costs manually without a task. Only the primary Super Admin may edit or delete service, cost, and timeline records; attachment previews/downloads remain available to authorized app users.
+Follow-up requests remain standalone task records with their own assignee, due date, status, contact notes, and completion confirmation. Completing a follow-up does not create or update a Medical Service, timeline entry, or service Cost request. Medical Services are recorded separately from the Medical Services tab; an In Progress service may create its own linked Cost request. Staff may still record a follow-up cost and attach evidence where permitted. Cost evidence choices are Invoice, Bank transfer, Wallet transfer, and Uber receipt; those files remain available through the cost record and are excluded from the general attachment list and ZIP. Only the primary Super Admin may edit or delete service, cost, and timeline records; attachment previews/downloads remain available to authorized app users.
 
 ## Primary Super Admin and app access
 
