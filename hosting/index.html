@@ -406,9 +406,11 @@ a[href^="tel:"],a[href^="https://wa.me"],input[type="tel"],input[type="email"],i
 
 <style id="smokeTestFixes">
 /* Smoke-test fixes: phone row, nav scrollbar artifact, date inputs, activity filters, toast, sticky dialog head */
-.phone-row{grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto}
-.phone-row>[data-remove-phone]{grid-column:auto;justify-self:end;align-self:end;height:42px;white-space:nowrap}
-@media(max-width:480px){.phone-row{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}.phone-row>[data-remove-phone]{padding-inline:8px}}
+/* Number type | Phone number | Remove immediately beside the number (small gap, not far right) */
+.phone-row{grid-template-columns:minmax(140px,210px) minmax(170px,250px) auto;justify-content:start;column-gap:8px}
+.phone-row>[data-remove-phone]{grid-column:auto;justify-self:start;align-self:end;height:42px;white-space:nowrap;margin-inline-start:0}
+@media(max-width:640px){.phone-row{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) auto;column-gap:6px}}
+@media(max-width:480px){.phone-row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;column-gap:6px}.phone-row>[data-remove-phone]{padding-inline:8px}}
 #nav,.sidebar .nav{scrollbar-width:none!important;overflow-y:hidden!important}
 #nav::-webkit-scrollbar,.sidebar .nav::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 input[type="number"]::-webkit-outer-spin-button,input[type="number"]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
