@@ -1,0 +1,4 @@
+{
+  "projects": { "default": "wfh-wounds" },
+  "targets": { "wfh-wounds": { "hosting": { "carebridge-demo": ["carebridge-demo"] } } }
+}

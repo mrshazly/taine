@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "CareBridge \u2014 Patient & Wound Care System",
+  "short_name": "CareBridge",
+  "description": "CareBridge patient and wound-care coordination system (white-label demo).",
+  "lang": "en",
+  "start_url": "/?source=installed-app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101a21",
+  "theme_color": "#173a3c",
+  "icons": [
+    {
+      "src": "/images/carebridge-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
