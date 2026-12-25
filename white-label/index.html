@@ -612,6 +612,30 @@ a.phone-icon-btn::after{inset:0!important}
 @media(max-width:768px){.directory-panel .table-wrap{display:none}.directory-cards{display:grid;gap:12px;padding:12px;grid-template-columns:minmax(0,1fr)}.directory-card{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--card);display:grid;gap:10px;min-width:0}.directory-card-name{font-weight:800;font-size:16px;overflow-wrap:anywhere}.directory-card-meta{color:var(--muted);font-size:13px;display:grid;gap:6px}.directory-card-meta span{overflow-wrap:anywhere}.directory-card-meta b{color:var(--text);font-weight:600}.directory-card-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.directory-card-actions .btn{flex:1;min-height:44px;text-align:center}}
 @media(max-width:680px){.panel .table-wrap>table.directory-table{min-width:max(640px,100%)!important}}
 </style>
+<style id="liveSmokeFix2">
+/* Final live-smoke overrides: win over every earlier layer at desktop widths */
+@media(min-width:769px){
+ .content{max-width:none!important;width:100%!important}
+ .stats{grid-template-columns:repeat(4,minmax(0,1fr))!important;justify-content:stretch!important}
+ .grid.stats:has(>.stat:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ .patient-summary:not(.patient-basic-info-grid){display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;grid-template-columns:none!important;align-items:stretch!important}
+ .patient-summary:not(.patient-basic-info-grid)>.summary-box{min-width:0!important;height:auto!important}
+ .patient-overview-grid{grid-template-columns:minmax(0,3fr) minmax(0,1fr)!important;align-items:start!important}
+ .patient-overview-grid>.panel{height:auto!important;align-self:start!important;min-width:0!important}
+ .overview-record-sections{grid-template-columns:minmax(0,1fr)!important;align-items:start!important}
+ .overview-record-sections>.panel{height:auto!important;width:100%!important}
+ .table-wrap{overflow-x:hidden!important;width:100%!important;max-width:100%!important}
+ .table-wrap>table,table{width:100%!important;min-width:0!important;max-width:100%!important;table-layout:fixed!important}
+ th,td{white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word;min-width:0!important;overflow:hidden}
+ td .btn,td button{white-space:normal!important;max-width:100%}
+}
+:root[data-theme="light"] .sidebar{background:#e9f4f0!important;color:#173a3c!important}
+:root[data-theme="light"] .topbar{background:#ffffffee!important;color:#173a3c!important}
+:root[data-theme="light"] .sidebar .nav button{color:#33544f!important;background:transparent!important}
+:root[data-theme="light"] .sidebar .nav button.active,:root[data-theme="light"] .sidebar .nav button:hover{background:#cfe8df!important;color:#0f4c44!important}
+:root[data-theme="light"] .sidebar .brand,:root[data-theme="light"] .sidebar .brand strong,:root[data-theme="light"] .crumb{color:#173a3c!important}
+:root[data-theme="light"] .sidebar .brand small,:root[data-theme="light"] .sidebar .nav-label,:root[data-theme="light"] .sidebar-foot{color:#5d7a74!important}
+</style>
 </head>
 <body>
 <div id="emailVerificationView" class="login-wrap hidden"><div class="login-card"><div class="login-logo has-image"><img src="/images/carebridge-mark.svg" alt="CareBridge"></div><h1>Verify your email</h1><p>Check your inbox for a verification link. Protected patient data stays unavailable until your email address is verified.</p><div id="emailVerificationError" class="alert hidden" role="status"></div><button type="button" class="btn primary" id="resendVerification">Resend verification email</button><button type="button" class="btn" id="checkVerification" style="margin-top:10px">I have verified my email</button><button type="button" class="btn" id="verificationSignOut" style="margin-top:10px">Sign out</button></div></div>

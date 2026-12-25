@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carebridge-demo-shell-v8';
+const CACHE_NAME = 'carebridge-demo-shell-v9';
 const SHELL = ['/', '/demo-layer.js', '/manifest.webmanifest', '/images/carebridge-mark.svg', '/images/carebridge-mark.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).catch(() => {}));
@@ -14,7 +14,7 @@ self.addEventListener('fetch', event => {
   const isShell = request.mode === 'navigate' || url.pathname === '/manifest.webmanifest' || url.pathname === '/demo-layer.js'  || url.pathname.startsWith('/images/');
   if (!isShell) return;
   const key = request.mode === 'navigate' ? '/' : request;
-  event.respondWith(fetch(request).then(response => {
+  event.respondWith(fetch(request,{cache:'no-store'}).then(response => {
     if (response && response.ok) caches.open(CACHE_NAME).then(cache => cache.put(key, response.clone()));
     return response;
   }).catch(() => caches.match(key, {ignoreSearch: true}).then(cached => cached || caches.match('/'))));
