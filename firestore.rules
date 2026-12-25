@@ -378,10 +378,33 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    function validEnhancementFields() {
+      return (!('phones' in request.resource.data)
+          || (request.resource.data.phones is list && request.resource.data.phones.size() <= 10))
+        && (!('googleLocationUrl' in request.resource.data)
+          || (request.resource.data.googleLocationUrl is string
+            && request.resource.data.googleLocationUrl.size() <= 2048))
+        && (!('diagnosis' in request.resource.data)
+          || request.resource.data.diagnosis is string)
+        && (!('recommendation' in request.resource.data)
+          || request.resource.data.recommendation is string)
+        && (!('hasPassport' in request.resource.data)
+          || request.resource.data.hasPassport is bool)
+        && (!('passportUploadedToDrive' in request.resource.data)
+          || request.resource.data.passportUploadedToDrive is bool)
+        && (!('companionCount' in request.resource.data)
+          || (request.resource.data.companionCount is int
+            && request.resource.data.companionCount >= 0
+            && request.resource.data.companionCount <= 20))
+        && (!('companions' in request.resource.data)
+          || (request.resource.data.companions is list
+            && request.resource.data.companions.size() <= 20));
+    }
+
     match /patients/{patientId} {
       allow get, list: if canViewPatients();
-      allow create: if canAddPatients();
-      allow update: if canEditPatients();
+      allow create: if canAddPatients() && validEnhancementFields();
+      allow update: if canEditPatients() && validEnhancementFields();
       allow delete: if canDeletePatients();
 
       match /protonLinks/{linkId} {
@@ -481,13 +504,13 @@ service cloud.firestore {
 
     match /doctors/{doctorId} {
       allow get, list: if canViewPatients();
-      allow create, update: if canManageDirectory();
+      allow create, update: if canManageDirectory() && validEnhancementFields();
       allow delete: if false;
     }
 
     match /centers/{centerId} {
       allow get, list: if canViewPatients();
-      allow create, update: if canManageDirectory();
+      allow create, update: if canManageDirectory() && validEnhancementFields();
       allow delete: if false;
     }
 
