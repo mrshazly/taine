@@ -309,7 +309,11 @@ service cloud.firestore {
     }
 
     function auditTargetPath(recordType, patientId, recordId) {
-      return recordType == 'patient'
+      return recordType == 'doctor'
+        ? /databases/$(database)/documents/doctors/$(recordId)
+        : recordType == 'center'
+        ? /databases/$(database)/documents/centers/$(recordId)
+        : recordType == 'patient'
         ? /databases/$(database)/documents/patients/$(recordId)
         : /databases/$(database)/documents/patients/$(patientId)/$(recordType == 'task' ? 'tasks' : recordType == 'interaction' ? 'interactions' : recordType == 'timeline' ? 'timeline' : recordType == 'service' ? 'services' : recordType == 'cost' ? 'costs' : recordType == 'attachment' ? 'attachments' : 'protonLinks')/$(recordId);
     }
@@ -324,7 +328,9 @@ service cloud.firestore {
     }
 
     function auditRecordPath(recordType, patientId, recordId) {
-      return recordType == 'patient' ? 'patients/' + recordId
+      return recordType == 'doctor' ? 'doctors/' + recordId
+        : recordType == 'center' ? 'centers/' + recordId
+        : recordType == 'patient' ? 'patients/' + recordId
         : 'patients/' + patientId + '/' + auditCollectionName(recordType) + '/' + recordId;
     }
 
@@ -353,10 +359,13 @@ service cloud.firestore {
           'patientId', 'recordType', 'recordId', 'recordPath', 'action', 'changedFields',
           'actorUid', 'actorName', 'actorEmail', 'createdAt'
         ])
-        && request.resource.data.get('patientId', '') is string
-        && request.resource.data.get('patientId', '').size() > 0
+        && ((request.resource.data.get('patientId', '') is string
+            && request.resource.data.get('patientId', '').size() > 0)
+          || (request.resource.data.get('patientId', null) == null
+            && request.resource.data.get('recordType', '') in ['doctor', 'center']
+            && isBootstrapAdmin()))
         && request.resource.data.get('recordType', '') in [
-          'patient', 'task', 'interaction', 'timeline', 'service', 'cost', 'attachment', 'protonLink'
+          'patient', 'task', 'interaction', 'timeline', 'service', 'cost', 'attachment', 'protonLink', 'doctor', 'center'
         ]
         && request.resource.data.get('recordId', '') is string
         && request.resource.data.get('recordId', '').size() > 0
@@ -591,13 +600,15 @@ service cloud.firestore {
     match /doctors/{doctorId} {
       allow get, list: if canViewPatients();
       allow create, update: if canManageDirectory() && validEnhancementFields();
-      allow delete: if false;
+      // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
+      allow delete: if isBootstrapAdmin();
     }
 
     match /centers/{centerId} {
       allow get, list: if canViewPatients();
       allow create, update: if canManageDirectory() && validEnhancementFields();
-      allow delete: if false;
+      // Delete is AppCreator (primary Super Admin) only — no member/manager/staff.
+      allow delete: if isBootstrapAdmin();
     }
 
     match /teamDirectory/{memberId} {
