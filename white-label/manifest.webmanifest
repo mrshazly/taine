@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "CareBridge \u2014 Patient & Wound Care System",
+  "name": "CareBridge \u2014 UI/UX Mockup",
   "short_name": "CareBridge",
-  "description": "CareBridge patient and wound-care coordination system (white-label demo).",
+  "description": "CareBridge UI/UX mockup with fake demo data.",
   "lang": "en",
   "start_url": "/?source=installed-app",
   "scope": "/",

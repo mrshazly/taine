@@ -17,7 +17,8 @@ for (const bad of ['Wings for Hope', 'wingsforhope', 'AppCreator', 'captintito',
   assert.ok(!html.toLowerCase().includes(bad.toLowerCase()), `index.html must not contain ${bad}`);
   assert.ok(!layerSrc.toLowerCase().includes(bad.toLowerCase()), `demo-layer.js must not contain ${bad}`);
 }
-assert.ok(html.includes('CareBridge — Patient &amp; Wound Care System'), 'title/branding');
+assert.ok(html.includes('CareBridge — UI/UX Mockup'), 'title/branding');
+assert.ok(html.includes('UI/UX MOCKUP — fake data'), 'mockup badge');
 assert.ok(html.includes('demo@carebridge.example') && html.includes('demo1234'), 'demo login shown');
 assert.ok(html.includes('id="demoSignIn"'), 'one-click demo sign-in');
 assert.ok(html.includes('id="resetDemoDataLogin"') && html.includes('id="resetDemoData"'), 'reset buttons');

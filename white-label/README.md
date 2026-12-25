@@ -1,7 +1,7 @@
-# CareBridge — white-label demo
+# CareBridge — UI/UX Mockup
 
 Exact same design, layout and features as the current `hosting/index.html`,
-with neutral branding: **CareBridge — Patient & Wound Care System**.
+with neutral branding: **CareBridge — UI/UX Mockup** (fake data).
 
 - Live demo: https://carebridge-demo.web.app/
 - Demo login (shown on the login page, one-click button included):
