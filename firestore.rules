@@ -32,19 +32,21 @@ service cloud.firestore {
           == request.auth.token.get('email', '').lower();
     }
 
+    // Access comes only from the bootstrap Super Admin identity or an active
+    // userAccess profile. There is no custom-claims fallback: no Auth user
+    // carries role/permissions claims (checked 2026-12-25), and trusting
+    // claims would let a stale claim restore access after profile removal.
+    function profileRole() {
+      return get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '');
+    }
+
     function isAdmin() {
       return isBootstrapAdmin()
-        || (signedIn() && (
-          (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'admin')
-          || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && request.auth.token.get('mustChangePassword', false) != true && request.auth.token.get('role', '') == 'admin')
-        ));
+        || (profileActive() && profileRole() == 'admin');
     }
 
     function isManager() {
-      return signedIn() && (
-        (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'manager')
-        || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && request.auth.token.get('mustChangePassword', false) != true && request.auth.token.get('role', '') == 'manager')
-      );
+      return profileActive() && profileRole() == 'manager';
     }
 
     function canManagePatientTabRecords() {
@@ -52,10 +54,7 @@ service cloud.firestore {
     }
 
     function isVolunteer() {
-      return signedIn() && (
-        (profileActive() && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') == 'volunteer')
-        || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid) && request.auth.token.get('mustChangePassword', false) != true && request.auth.token.get('role', '') == 'volunteer')
-      );
+      return profileActive() && profileRole() == 'volunteer';
     }
 
     function permission(permissionName) {
@@ -64,19 +63,13 @@ service cloud.firestore {
         && (
           isAdmin()
           || (isManager() && permissionName in [
-            'viewPatients', 'editPatients', 'deletePatients', 'manageTasks',
+            'viewPatients', 'editPatients', 'manageTasks',
             'manageDirectory', 'viewReports', 'manageSettings'
           ])
-          || (isVolunteer() && permissionName in ['viewPatients', 'addPatients'])
           || (hasAccessProfile() && profileActive()
-            && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') != 'volunteer'
+            && profileRole() != 'volunteer'
             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
             && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get(permissionName, false) == true)
-          || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid)
-            && request.auth.token.get('role', '') != 'volunteer'
-            && request.auth.token.get('mustChangePassword', false) != true
-            && request.auth.token.get('permissions', {}) is map
-            && request.auth.token.permissions.get(permissionName, false) == true)
         );
     }
 
@@ -84,20 +77,16 @@ service cloud.firestore {
       return permission('viewPatients');
     }
 
+    // Proton links are external folder access. Read follows patient viewing
+    // (volunteers and view-only accounts without viewPatients are excluded);
+    // creating a link additionally requires admin/manager/editPatients, so
+    // view-only staff and volunteers cannot create one.
     function canAccessPatientProtonLinks() {
-      return isBootstrapAdmin()
-        || (signedIn()
-          && request.auth.token.get('email_verified', false) == true
-          && request.auth.token.get('mustChangePassword', false) != true
-          && !appAccessRevoked(request.auth.uid)
-          && ((hasAccessProfile()
-              && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('active', false) == true
-              && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('email', '').lower() == request.auth.token.get('email', '').lower()
-              && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') in ['admin', 'manager', 'volunteer']
-                || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true))
-            || (!hasAccessProfile()
-              && (request.auth.token.get('role', '') in ['admin', 'manager', 'volunteer']
-                || request.auth.token.get('permissions', {}).get('viewPatients', false) == true))));
+      return canViewPatients();
+    }
+
+    function canCreatePatientProtonLinks() {
+      return isAdmin() || isManager() || permission('editPatients');
     }
 
     function canAddPatients() {
@@ -108,8 +97,10 @@ service cloud.firestore {
       return isAdmin() || isManager() || permission('editPatients') || permission('manageSettings');
     }
 
+    // Hard-deleting a patient record is Super Admin/admin only. Managers
+    // keep archive (patient update) and patient-tab record deletes.
     function canDeletePatients() {
-      return isAdmin() || isManager() || permission('deletePatients');
+      return isAdmin() || permission('deletePatients');
     }
 
     function canManageTasks() {
@@ -117,21 +108,7 @@ service cloud.firestore {
     }
 
     function canCreateCareRecords() {
-      return isBootstrapAdmin() || isVolunteer()
-        || (signedIn() && request.auth.token.get('email_verified', false) == true
-          && request.auth.token.get('mustChangePassword', false) != true
-          && ((profileActive()
-              && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') in ['admin', 'manager']
-                || (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') != 'volunteer'
-                  && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}) is map
-                  && (get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get('editPatients', false) == true
-                    || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.permissions.get('manageTasks', false) == true))))
-            || (!hasAccessProfile() && !appAccessRevoked(request.auth.uid)
-              && (request.auth.token.get('role', '') in ['admin', 'manager']
-                || (request.auth.token.get('role', '') != 'volunteer'
-                  && request.auth.token.get('permissions', {}) is map
-                  && (request.auth.token.permissions.get('editPatients', false) == true
-                    || request.auth.token.permissions.get('manageTasks', false) == true))))));
+      return permission('editPatients') || permission('manageTasks');
     }
 
     function canManageDirectory() {
@@ -148,13 +125,37 @@ service cloud.firestore {
         && request.resource.data.get('createdAt', null) == request.time;
     }
 
+    function hasConfirmedTaskCompletion() {
+      return request.resource.data.get('completionConfirmed', false) == true
+        && request.resource.data.get('patientAttendance', '') == 'confirmed';
+    }
+
+    // The assignee of a task, including a volunteer assignee. Staff
+    // assignees must also hold viewPatients, as before; volunteers reach
+    // only tasks whose assignedToUid is their own uid.
     function isTaskAssignee(patientId, taskId) {
       return profileActive()
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('role', '') != 'volunteer'
-        && get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true
+        && (profileRole() in ['volunteer', 'admin', 'manager']
+          || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true)
+        && patientId is string && patientId.size() > 0
         && taskId is string && taskId.size() > 0
         && exists(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId))
         && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(taskId)).data.get('assignedToUid', '') == request.auth.uid;
+    }
+
+    function isAssignedTaskResource() {
+      return profileActive()
+        && (profileRole() in ['volunteer', 'admin', 'manager']
+          || get(/databases/$(database)/documents/userAccess/$(request.auth.uid)).data.get('permissions', {}).get('viewPatients', false) == true)
+        && resource.data.get('assignedToUid', '') == request.auth.uid;
+    }
+
+    function assigneeTaskUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId'])
+        && (request.resource.data.get('status', '') != 'Completed'
+          || resource.data.get('status', '') == 'Completed'
+          || hasConfirmedTaskCompletion());
     }
 
     function isTaskCompletionArtifact(patientId, taskId, artifactId, artifactType) {
@@ -164,11 +165,6 @@ service cloud.firestore {
         && getAfter(taskPath).data.get('status', '') == 'Completed'
         && getAfter(taskPath).data.get('completionConfirmed', false) == true
         && getAfter(taskPath).data.get(artifactType == 'service' ? 'completionServiceId' : 'completionTimelineId', '') == artifactId;
-    }
-
-    function hasConfirmedTaskCompletion() {
-      return request.resource.data.get('completionConfirmed', false) == true
-        && request.resource.data.get('patientAttendance', '') == 'confirmed';
     }
 
     function hasActiveEmailInvite() {
@@ -345,6 +341,9 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.token.get('email_verified', false) == true
         && !appAccessRevoked(request.auth.uid)
+        && (canViewPatients()
+          || (request.resource.data.get('recordType', '') == 'task'
+            && isTaskAssignee(request.resource.data.get('patientId', ''), request.resource.data.get('recordId', ''))))
         && auditMatchesWrite(request.resource.data)
         && request.resource.data.keys().hasOnly([
           'patientId', 'recordType', 'recordId', 'recordPath', 'action', 'changedFields', 'fieldChanges',
@@ -498,7 +497,7 @@ service cloud.firestore {
 
       match /protonLinks/{linkId} {
         allow get, list: if canAccessPatientProtonLinks();
-        allow create: if canAccessPatientProtonLinks()
+        allow create: if canCreatePatientProtonLinks()
           && request.resource.data.keys().hasOnly(['label', 'url', 'createdAt', 'createdBy'])
           && request.resource.data.get('label', '') is string
           && request.resource.data.label.size() > 0
@@ -522,7 +521,7 @@ service cloud.firestore {
       match /attachments/{attachmentId} {
         allow get, list: if canViewPatients();
         allow create: if (canCreateCareRecords()
-            || (isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
+            || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed'))
           && validAttachmentCreate()
           && ownsAppendMetadata();
@@ -542,16 +541,12 @@ service cloud.firestore {
       }
 
       match /tasks/{taskId} {
-        allow get, list: if canViewPatients()
-          && (isTaskAssignee(patientId, taskId) || canEditPatients() || canManageTasks());
+        allow get, list: if (canViewPatients()
+            && (isTaskAssignee(patientId, taskId) || canEditPatients() || canManageTasks()))
+          || (isVolunteer() && resource.data.get('assignedToUid', '') == request.auth.uid);
         allow create: if request.resource.data.get('status', '') != 'Completed'
-          && (isVolunteer() || canEditPatients() || canManageTasks());
-        allow update: if (isTaskAssignee(patientId, taskId)
-            && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'contactNotes', 'dueAt', 'updatedAt', 'updatedBy', 'completionConfirmed', 'patientAttendance', 'completionOutcome', 'completedAt', 'costStatus', 'costReportedAt', 'completionServiceId', 'completionTimelineId'])
-            && (request.resource.data.get('status', '') != 'Completed'
-              || resource.data.get('status', '') == 'Completed'
-              || hasConfirmedTaskCompletion()))
+          && (canEditPatients() || canManageTasks());
+        allow update: if (isTaskAssignee(patientId, taskId) && assigneeTaskUpdate())
           || ((canEditPatients() || canManageTasks())
             && (request.resource.data.get('status', '') != 'Completed'
               || resource.data.get('status', '') == 'Completed'
@@ -561,15 +556,18 @@ service cloud.firestore {
 
       match /interactions/{interactionId} {
         allow get, list: if canViewPatients();
-        allow create: if (isVolunteer() || canEditPatients()) && ownsAppendMetadata();
+        allow create: if canEditPatients() && ownsAppendMetadata();
         allow update: if false;
-        allow delete: if canDeletePatients();
+        allow delete: if canManagePatientTabRecords();
       }
 
       match /timeline/{entryId} {
         allow get, list: if canViewPatients();
-        allow create: if (isTaskCompletionArtifact(patientId, request.resource.data.get('taskId', ''), entryId, 'timeline')
-            || canCreateCareRecords()) && ownsAppendMetadata();
+        allow create: if (canCreateCareRecords()
+            || (!isVolunteer()
+              && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
+              && isTaskCompletionArtifact(patientId, request.resource.data.get('taskId', ''), entryId, 'timeline')))
+          && ownsAppendMetadata();
         allow update: if canManagePatientTabRecords();
         allow delete: if canManagePatientTabRecords();
       }
@@ -584,7 +582,7 @@ service cloud.firestore {
       match /costs/{costId} {
         allow get, list: if canViewPatients();
         allow create: if (canCreateCareRecords()
-            || (isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
+            || (!isVolunteer() && isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed')) && ownsAppendMetadata();
         allow update, delete: if canManagePatientTabRecords();
       }
@@ -603,8 +601,10 @@ service cloud.firestore {
     }
 
     match /teamDirectory/{memberId} {
-      allow get, list: if isAdmin() || isManager() || isVolunteer()
-        || profileActive() || permission('viewPatients') || permission('manageUsers');
+      allow get, list: if isAdmin() || isManager()
+        || (profileActive() && profileRole() != 'volunteer')
+        || (signedIn() && (memberId == request.auth.uid
+          || resource.data.get('uid', '') == request.auth.uid));
       allow create: if isBootstrapAdmin()
         && memberId != request.auth.uid
         && request.resource.data.get('uid', '') == memberId
@@ -687,18 +687,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /appData/sharedPatients {
-      allow read: if canViewPatients();
-      allow create, update: if canEditPatients()
-        && request.resource.data.keys().hasOnly(['records', 'updatedAt'])
-        && request.resource.data.records is list;
-      allow delete: if false;
-    }
+    // Legacy appData/sharedPatients and users/{uid}/appData/patients rule
+    // paths were removed 2026-12-25: the client does not reference them and
+    // no such documents exist (confirmed in the pre-change backup). The
+    // default-deny rule below now covers those paths.
 
-    match /users/{uid}/appData/patients {
-      allow read: if signedIn() && request.auth.uid == uid && canViewPatients();
-      allow create, update: if signedIn() && request.auth.uid == uid && canEditPatients();
-      allow delete: if false;
+    // Assigned-task access for collection-group queries, e.g. a volunteer
+    // listing collectionGroup('tasks').where('assignedToUid', '==', uid)
+    // without reading the patient documents. Only the assignee matches, so
+    // an unfiltered list is denied; updates are limited to the same fields
+    // an assignee may change through the patient path.
+    match /{path=**}/tasks/{taskId} {
+      allow get, list: if isAssignedTaskResource();
+      allow update: if isAssignedTaskResource() && assigneeTaskUpdate();
     }
 
     match /{document=**} {
