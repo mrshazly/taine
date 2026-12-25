@@ -378,6 +378,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    function validCompanionRelation(companion) {
+      return companion is map
+        && (!('relation' in companion)
+          || companion.relation == ''
+          || companion.relation in
+            ['Father', 'Mother', 'Sister', 'Brother', 'Aunt', 'Uncle', 'Nephew']);
+    }
+
     function validEnhancementFields() {
       return (!('phones' in request.resource.data)
           || (request.resource.data.phones is list && request.resource.data.phones.size() <= 10))
@@ -398,7 +406,27 @@ service cloud.firestore {
             && request.resource.data.companionCount <= 20))
         && (!('companions' in request.resource.data)
           || (request.resource.data.companions is list
-            && request.resource.data.companions.size() <= 20));
+            && request.resource.data.companions.size() <= 20
+            && (request.resource.data.companions.size() <= 0 || validCompanionRelation(request.resource.data.companions[0]))
+            && (request.resource.data.companions.size() <= 1 || validCompanionRelation(request.resource.data.companions[1]))
+            && (request.resource.data.companions.size() <= 2 || validCompanionRelation(request.resource.data.companions[2]))
+            && (request.resource.data.companions.size() <= 3 || validCompanionRelation(request.resource.data.companions[3]))
+            && (request.resource.data.companions.size() <= 4 || validCompanionRelation(request.resource.data.companions[4]))
+            && (request.resource.data.companions.size() <= 5 || validCompanionRelation(request.resource.data.companions[5]))
+            && (request.resource.data.companions.size() <= 6 || validCompanionRelation(request.resource.data.companions[6]))
+            && (request.resource.data.companions.size() <= 7 || validCompanionRelation(request.resource.data.companions[7]))
+            && (request.resource.data.companions.size() <= 8 || validCompanionRelation(request.resource.data.companions[8]))
+            && (request.resource.data.companions.size() <= 9 || validCompanionRelation(request.resource.data.companions[9]))
+            && (request.resource.data.companions.size() <= 10 || validCompanionRelation(request.resource.data.companions[10]))
+            && (request.resource.data.companions.size() <= 11 || validCompanionRelation(request.resource.data.companions[11]))
+            && (request.resource.data.companions.size() <= 12 || validCompanionRelation(request.resource.data.companions[12]))
+            && (request.resource.data.companions.size() <= 13 || validCompanionRelation(request.resource.data.companions[13]))
+            && (request.resource.data.companions.size() <= 14 || validCompanionRelation(request.resource.data.companions[14]))
+            && (request.resource.data.companions.size() <= 15 || validCompanionRelation(request.resource.data.companions[15]))
+            && (request.resource.data.companions.size() <= 16 || validCompanionRelation(request.resource.data.companions[16]))
+            && (request.resource.data.companions.size() <= 17 || validCompanionRelation(request.resource.data.companions[17]))
+            && (request.resource.data.companions.size() <= 18 || validCompanionRelation(request.resource.data.companions[18]))
+            && (request.resource.data.companions.size() <= 19 || validCompanionRelation(request.resource.data.companions[19]))));
     }
 
     function validInjuryTypeCreate() {
