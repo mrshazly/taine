@@ -89,8 +89,20 @@ const {
       patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
       action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
       actorName: 'Staff One', actorEmail: 'staff@example.com', createdAt: serverTimestamp(), taskId: 't1',
+      fieldChanges: [{ field: 'status', before: 'Required', after: 'Contacting' }],
     });
     await assertSucceeds(auditBatch.commit());
+    const oversizedAuditBatch = writeBatch(staffDb);
+    oversizedAuditBatch.update(doc(staffDb, 'patients/p1/tasks/t1'), {
+      status: 'Completed', updatedAt: serverTimestamp(), updatedBy: 'staff-1',
+    });
+    oversizedAuditBatch.set(doc(staffDb, 'recordLogs/audit-too-many-field-changes'), {
+      patientId: 'p1', recordType: 'task', recordId: 't1', recordPath: 'patients/p1/tasks/t1',
+      action: 'UPDATE', changedFields: ['status'], actorUid: 'staff-1',
+      actorName: 'Staff One', actorEmail: 'staff@example.com', createdAt: serverTimestamp(), taskId: 't1',
+      fieldChanges: Array.from({ length: 41 }, (_, index) => ({ field: `field${index}`, before: null, after: 'value' })),
+    });
+    await assertFails(oversizedAuditBatch.commit());
     await assertFails(updateDoc(auditRef, { action: 'DELETE' }));
     await assertFails(deleteDoc(auditRef));
     await assertFails(getDoc(doc(staffDb, 'recordLogs/audit-hidden')));
@@ -175,33 +187,28 @@ const {
     await assertFails(getDoc(doc(staleAdminDb, 'patients/p1')));
     await assertFails(updateDoc(doc(userManagerDb, 'userAccess/staff-1'), { role: 'manager', active: true }));
 
-    const completionBatch = writeBatch(staffDb);
     const taskRef = doc(staffDb, 'patients/p1/tasks/t1');
-    const serviceRef = doc(collection(staffDb, 'patients/p1/services'));
-    const timelineRef = doc(collection(staffDb, 'patients/p1/timeline'));
-    completionBatch.update(taskRef, {
+    await assertSucceeds(updateDoc(taskRef, {
       status: 'Completed', completionConfirmed: true, patientAttendance: 'confirmed',
-      completedAt: '2026-12-04', completionOutcome: 'MRI completed', costStatus: 'pending',
-      completionServiceId: serviceRef.id, completionTimelineId: timelineRef.id,
+      completedAt: '2026-12-04', completionOutcome: 'MRI follow-up completed',
       updatedAt: serverTimestamp(), updatedBy: 'staff-1',
-    });
-    completionBatch.set(serviceRef, {
-      name: 'Imaging', date: '2026-12-04', taskId: 't1', createdBy: 'staff-1', createdAt: serverTimestamp(),
-    });
-    completionBatch.set(timelineRef, {
-      title: 'Task completed: MRI appointment', eventDate: '2026-12-04', taskId: 't1',
-      createdBy: 'staff-1', createdAt: serverTimestamp(),
-    });
-    await assertSucceeds(completionBatch.commit());
-    await assertFails(updateDoc(doc(staffDb, 'patients/p1/services/' + serviceRef.id), { name: 'Changed' }));
-    await assertSucceeds(updateDoc(doc(bootstrapDb, 'patients/p1/services/' + serviceRef.id), {
-      name: 'Updated service', updatedAt: serverTimestamp(), updatedBy: 'primary-admin',
     }));
-    await assertSucceeds(deleteDoc(doc(bootstrapDb, 'patients/p1/timeline/' + timelineRef.id)));
-
+    console.log('PASS: assigned staff can complete a follow-up independently of Medical Services');
+    const serviceRef = doc(bootstrapDb, 'patients/p1/services/manual-service');
+    await assertSucceeds(setDoc(serviceRef, {
+      name: 'Standalone imaging service', date: '2026-12-04', createdBy: 'primary-admin', createdAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(serviceRef, {
+      name: 'Updated standalone service', updatedAt: serverTimestamp(), updatedBy: 'primary-admin',
+    }));
+    const timelineRef = doc(bootstrapDb, 'patients/p1/timeline/manual-event');
+    await assertSucceeds(setDoc(timelineRef, {
+      title: 'Independent case event', eventDate: '2026-12-04', createdBy: 'primary-admin', createdAt: serverTimestamp(),
+    }));
+    await assertSucceeds(deleteDoc(timelineRef));
+    console.log('PASS: Medical Services can be created separately and admin editing/deletion remains authorized');
     console.log('PASS: Spark Super Admin can manage existing app profiles; managers cannot');
     console.log('PASS: inactive app profile overrides stale admin claims');
-    console.log('PASS: assigned staff can atomically complete a task and create service/timeline records');
     console.log('PASS: record edits/deletes are restricted to the Super Admin');
     console.log('PASS: anonymous access denied');
     console.log('PASS: unverified email access denied');
