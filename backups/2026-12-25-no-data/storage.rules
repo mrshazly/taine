@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function hasPermission(permission) {
+      return signedIn()
+        && request.auth.token.get('mustChangePassword', false) != true
+        && request.auth.token.permissions is map
+        && request.auth.token.permissions.get(permission, false) == true;
+    }
+
+    match /patient-invoices/{uploaderUid}/{patientId}/{fileName} {
+      // An authorized reader can view invoices uploaded by any staff member.
+      allow read: if hasPermission('viewPatients');
+      // Staff can upload only under their own UID; editors can remove obsolete invoices.
+      allow create, update: if hasPermission('editPatients')
+        && request.auth.uid == uploaderUid
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*')
+          || request.resource.contentType == 'application/pdf');
+      allow delete: if hasPermission('editPatients');
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
