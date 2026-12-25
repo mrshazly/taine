@@ -12,7 +12,7 @@ function seedRecord(collection, role, uid) {
   if (collection === 'timeline') return { ...base, title: `${role} event`, eventDate: '2026-12-06' };
   if (collection === 'services') return { ...base, name: `${role} service`, outcome: 'inprogress', notes: 'initial note' };
   if (collection === 'costs') return { ...base, description: `${role} cost`, amount: 100, currency: 'EGP', requestType: 'medical_service', requestStatus: 'open' };
-  if (collection === 'attachments') return { ...base, name: `${role}.pdf`, type: 'Medical report', mimeType: 'application/pdf', size: 1, dataBase64: 'YQ==' };
+  if (collection === 'attachments') return { ...base, name: `${role}.pdf`, type: 'Medical report', mimeType: 'application/pdf', size: 9, dataBase64: 'JVBERi0xLjcK' };
   return { ...base, label: `${role} link`, url: 'https://drive.proton.me/urls/ABCD-1234' };
 }
 

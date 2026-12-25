@@ -126,8 +126,8 @@ const { doc, setDoc, updateDoc, deleteDoc, getDoc, writeBatch, serverTimestamp }
     await assertFails(deleteDoc(doc(volunteer, 'patients/p1/costs/cost-success')));
 
     await assertSucceeds(setDoc(doc(root, 'patients/p1/attachments/report-1'), {
-      name: 'Scan.pdf', type: 'Medical report', mimeType: 'application/pdf', size: 1,
-      dataBase64: 'YQ==', createdAt: serverTimestamp(), createdBy: 'root',
+      name: 'Scan.pdf', type: 'Medical report', mimeType: 'application/pdf', size: 9,
+      dataBase64: 'JVBERi0xLjcK', createdAt: serverTimestamp(), createdBy: 'root',
     }));
     await assertSucceeds(updateDoc(doc(root, 'patients/p1/costs/cost-success'), {
       requestStatus: 'success', amount: 1250, reportAttachmentId: null,

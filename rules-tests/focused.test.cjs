@@ -97,7 +97,7 @@ const {
     await assertFails(updateDoc(doc(volunteer, 'patients/test-patient'), { patientName: 'Unauthorized edit' }));
     await assertFails(deleteDoc(doc(volunteer, 'patients/test-patient')));
     const volunteerRecords = [
-      ['attachments/volunteer-file', { name: 'Volunteer file', type: 'Other', dataBase64: 'YQ==', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
+      ['attachments/volunteer-file', { name: 'Volunteer file', type: 'Other', mimeType: 'image/jpeg', size: 6, dataBase64: '/9j/4AAQ', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
       ['tasks/volunteer-request', { title: 'New follow-up', status: 'Required', assignedToUid: 'staff-1' }],
       ['interactions/volunteer-note', { channel: 'Phone', outcome: 'Reached patient', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
       ['timeline/volunteer-event', { title: 'New event', eventDate: '2026-12-04', createdAt: serverTimestamp(), createdBy: 'volunteer-1' }],
@@ -195,13 +195,13 @@ const {
     await assertSucceeds(restoreBatch.commit());
     await assertSucceeds(getDoc(doc(formerMember, 'patients/test-patient')));
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient/attachments/injury-photo-1'), {
-      name: 'Test injury photo 1', type: 'Injuries photos', mimeType: 'image/png', size: 1,
-      dataBase64: 'YQ==', groupId: 'injury-photo-group', groupName: 'Synthetic injury photos',
+      name: 'Test injury photo 1', type: 'Injuries photos', mimeType: 'image/png', size: 8,
+      dataBase64: 'iVBORw0KGgo=', groupId: 'injury-photo-group', groupName: 'Synthetic injury photos',
       createdAt: serverTimestamp(), createdBy: 'manager',
     }));
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient/attachments/injury-photo-2'), {
-      name: 'Test injury photo 2', type: 'Injuries photos', mimeType: 'image/png', size: 1,
-      dataBase64: 'Yg==', groupId: 'injury-photo-group', groupName: 'Synthetic injury photos',
+      name: 'Test injury photo 2', type: 'Injuries photos', mimeType: 'image/png', size: 8,
+      dataBase64: 'iVBORw0KGgo=', groupId: 'injury-photo-group', groupName: 'Synthetic injury photos',
       createdAt: serverTimestamp(), createdBy: 'manager',
     }));
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient/services/manual-service'), {
@@ -237,8 +237,8 @@ const {
       taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1',
     }));
     await assertSucceeds(setDoc(doc(staff, 'patients/test-patient/attachments/task-receipt'), {
-      name: 'receipt.txt', type: 'Invoice / receipt', mimeType: 'text/plain', size: 1,
-      dataBase64: 'YQ==', taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1',
+      name: 'receipt.pdf', type: 'Invoice / receipt', mimeType: 'application/pdf', size: 9,
+      dataBase64: 'JVBERi0xLjcK', taskId: 't1', createdAt: serverTimestamp(), createdBy: 'staff-1',
     }));
     await assertSucceeds(updateDoc(task, {
       costStatus: 'recorded', costReportedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'staff-1',

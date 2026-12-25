@@ -411,6 +411,57 @@ service cloud.firestore {
         || request.resource.data.get('injuryType', '') == resource.data.get('injuryType', '');
     }
 
+    // Attachments are images or PDF only. SVG/HTML/other types are rejected,
+    // and the base64 payload must start with the file signature for its
+    // declared mimeType, so a renamed HTML/SVG file cannot pass as an image.
+    function attachmentSignatureMatches(mimeType, dataBase64) {
+      return (mimeType == 'image/jpeg' && dataBase64.matches('/9j/.*'))
+        || (mimeType == 'image/png' && dataBase64.matches('iVBORw0KGgo.*'))
+        || (mimeType == 'image/gif' && dataBase64.matches('R0lGOD.*'))
+        || (mimeType == 'image/webp' && dataBase64.matches('UklGR.*'))
+        || (mimeType == 'image/bmp' && dataBase64.matches('Qk.*'))
+        || (mimeType == 'application/pdf' && dataBase64.matches('JVBERi.*'))
+        || (mimeType in ['image/heic', 'image/heif', 'image/avif']
+          && dataBase64.matches('.{6}Z0eX.*'));
+    }
+
+    function validAttachmentCreate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+          'name', 'type', 'mimeType', 'size', 'dataBase64',
+          'createdAt', 'createdBy', 'createdByName',
+          'taskId', 'groupId', 'groupName'
+        ])
+        && data.keys().hasAll([
+          'name', 'type', 'mimeType', 'size', 'dataBase64', 'createdAt', 'createdBy'
+        ])
+        && data.get('name', '') is string
+        && data.name.size() > 0
+        && data.name.size() <= 250
+        && data.get('type', '') is string
+        && data.type.size() > 0
+        && data.type.size() <= 80
+        && data.get('mimeType', '') in [
+          'image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp',
+          'image/heic', 'image/heif', 'image/avif', 'application/pdf'
+        ]
+        && data.get('size', 0) is int
+        && data.size > 0
+        && data.size <= 512000
+        && data.get('dataBase64', '') is string
+        && data.dataBase64.size() > 0
+        && data.dataBase64.size() <= 716800
+        && attachmentSignatureMatches(data.mimeType, data.dataBase64)
+        && (!('createdByName' in data)
+          || (data.createdByName is string && data.createdByName.size() <= 200))
+        && (!('taskId' in data)
+          || (data.taskId is string && data.taskId.size() > 0 && data.taskId.size() <= 200))
+        && (!('groupId' in data)
+          || (data.groupId is string && data.groupId.size() > 0 && data.groupId.size() <= 200))
+        && (!('groupName' in data)
+          || (data.groupName is string && data.groupName.size() <= 250));
+    }
+
     match /patients/{patientId} {
       allow get, list: if canViewPatients();
       allow create: if canAddPatients() && validEnhancementFields() && validInjuryTypeCreate();
@@ -445,8 +496,7 @@ service cloud.firestore {
         allow create: if (canCreateCareRecords()
             || (isTaskAssignee(patientId, request.resource.data.get('taskId', ''))
               && get(/databases/$(database)/documents/patients/$(patientId)/tasks/$(request.resource.data.taskId)).data.get('status', '') == 'Completed'))
-          && request.resource.data.get('dataBase64', '') is string
-          && request.resource.data.dataBase64.size() <= 716800
+          && validAttachmentCreate()
           && ownsAppendMetadata();
         allow update: if canManagePatientTabRecords()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'type', 'updatedAt', 'updatedBy'])
