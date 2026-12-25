@@ -401,10 +401,20 @@ service cloud.firestore {
             && request.resource.data.companions.size() <= 20));
     }
 
+    function validInjuryTypeCreate() {
+      return request.resource.data.get('injuryType', '') in
+        ['Arm Amputation', 'Leg Amputation', 'Spinal injury', 'Multiple injuries', 'Other injuries'];
+    }
+
+    function validInjuryTypeUpdate() {
+      return validInjuryTypeCreate()
+        || request.resource.data.get('injuryType', '') == resource.data.get('injuryType', '');
+    }
+
     match /patients/{patientId} {
       allow get, list: if canViewPatients();
-      allow create: if canAddPatients() && validEnhancementFields();
-      allow update: if canEditPatients() && validEnhancementFields();
+      allow create: if canAddPatients() && validEnhancementFields() && validInjuryTypeCreate();
+      allow update: if canEditPatients() && validEnhancementFields() && validInjuryTypeUpdate();
       allow delete: if canDeletePatients();
 
       match /protonLinks/{linkId} {

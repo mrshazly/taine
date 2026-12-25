@@ -89,7 +89,7 @@ const {
     await assertFails(setDoc(doc(manager, 'appInvites/unauthorized@example.com'), { email: 'unauthorized@example.com', role: 'staff', active: true }));
     await assertFails(getDoc(doc(manager, 'appInvites/new.member@example.com')));
     await assertSucceeds(setDoc(doc(manager, 'patients/test-patient'), {
-      patientName: 'test', phone: '0000000000', injuryType: 'Synthetic test only', createdAt: serverTimestamp(), createdBy: 'manager',
+      patientName: 'test', phone: '0000000000', injuryType: 'Other injuries', createdAt: serverTimestamp(), createdBy: 'manager',
     }));
     const volunteer = env.authenticatedContext('volunteer-1', { email: 'volunteer@example.com', email_verified: true }).firestore();
     await assertSucceeds(getDoc(doc(volunteer, 'patients/test-patient')));
