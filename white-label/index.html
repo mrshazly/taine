@@ -335,9 +335,10 @@ body.modal-open{overflow:hidden!important}
 /* Phone box polish: balanced space, fancy but same design language */
 .phone-line{gap:11px}
 .phone-line .phone-num{letter-spacing:.4px;font-weight:700}
-.phone-icon-btn{width:36px;height:36px;min-width:36px;min-height:36px;border-radius:11px;border-color:color-mix(in srgb,var(--teal) 45%,transparent);background:var(--teal2);box-shadow:0 2px 8px color-mix(in srgb,var(--teal) 16%,transparent);transition:transform .15s ease,background .15s ease}
+.phone-icon-btn{position:relative;width:28px;height:28px;min-width:28px;min-height:28px;border-radius:9px;border-color:color-mix(in srgb,var(--teal) 45%,transparent);background:var(--teal2);box-shadow:0 2px 8px color-mix(in srgb,var(--teal) 16%,transparent);transition:transform .15s ease,background .15s ease}
 a.phone-icon-btn:hover{transform:translateY(-1px)}
-.phone-icon-btn svg{width:17px;height:17px}
+.phone-icon-btn svg{width:14px;height:14px}
+a.phone-icon-btn::after{content:"";position:absolute;inset:-8px}
 .summary-box.phone-box{padding:16px 18px;min-height:86px;min-width:min(100%,230px);justify-content:center;background:linear-gradient(135deg,color-mix(in srgb,var(--teal2) 55%,transparent),transparent 65%);border-color:color-mix(in srgb,var(--teal) 28%,var(--line))}
 .summary-box.phone-box small{font-size:10px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:var(--muted);margin-bottom:9px}
 .summary-box.phone-box strong{display:flex;align-items:center}
@@ -393,7 +394,7 @@ a[href^="tel:"],a[href^="https://wa.me"],input[type="tel"],input[type="email"],i
 @media(max-width:820px){
  .btn,button.btn,.nav button,.tabs button,.subtabs button{min-height:44px}
  .btn.small{min-height:44px;padding-top:10px;padding-bottom:10px}
- .phone-icon-btn{width:44px;height:44px;min-width:44px;min-height:44px}
+ .phone-icon-btn{width:28px;height:28px;min-width:28px;min-height:28px}
  .close,.theme-toggle,.mobile-home,.lang-toggle{min-width:44px;min-height:44px}
  input.field,select.field,textarea.field,.search,select,input[type="date"],input[type="number"]{min-height:44px}
  tbody tr{height:48px}
