@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carebridge-demo-shell-v10';
+const CACHE_NAME = 'carebridge-demo-shell-v11';
 const SHELL = ['/', '/demo-layer.js', '/manifest.webmanifest', '/images/carebridge-mark.svg', '/images/carebridge-mark.svg'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).catch(() => {}));
